@@ -1,9 +1,12 @@
 /**
  * Taxa de ocupação mensal da frota.
  *
- * Regra do negócio: 100% = 22 diárias no mês, 1 diária = 8 horas. Não há
- * teto — máquina que trabalhou 26 diárias aparece como 118%, porque sábado e
- * turno extra são justamente o que interessa enxergar.
+ * Regra do negócio: 100% = todos os dias úteis do mês (segunda a sexta), 1
+ * diária = 8 horas. A base varia de mês para mês — dezembro/2026 tem 23 dias
+ * úteis, fevereiro/2027 tem 20 — para que mês cheio bata 100% redondo.
+ *
+ * Não há teto: trabalho de sábado ou turno extra passa de 100%, que é
+ * justamente o que interessa enxergar.
  *
  * O número normal sai das locações já registradas: não faz sentido redigitar
  * o que o sistema já sabe. A tabela `machine_occupancy` só guarda a correção
@@ -11,8 +14,25 @@
  * extra). Quando existe correção para o mês, ela substitui o cálculo.
  */
 
-export const DIARIAS_BASE_MES = 22;
 export const HORAS_POR_DIARIA = 8;
+
+/**
+ * Dias úteis do mês — a base de 100%.
+ *
+ * Era 22 fixo, uma convenção comercial. Com o número real do mês, máquina
+ * locada o mês inteiro bate 100% exato em vez de 104,5% em dezembro e 90,9%
+ * em fevereiro.
+ */
+export function diasUteisDoMes(mes: string): number {
+  const [ano, m] = mes.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(ano, m, 0)).getUTCDate();
+  let uteis = 0;
+  for (let dia = 1; dia <= ultimoDia; dia++) {
+    const diaDaSemana = new Date(Date.UTC(ano, m - 1, dia)).getUTCDay();
+    if (diaDaSemana !== 0 && diaDaSemana !== 6) uteis++;
+  }
+  return uteis;
+}
 
 /** Aceita apenas 'YYYY-MM'. */
 export function mesValido(mes: string): boolean {
@@ -75,8 +95,10 @@ export function diariasDeLocacoes(rentals: PeriodoLocacao[], mes: string): numbe
 export interface Ocupacao {
   /** Diárias somadas, já convertendo horas (8h = 1 diária). */
   totalDiarias: number;
-  /** Percentual sobre as 22 diárias do mês. Pode passar de 100. */
+  /** Percentual sobre os dias úteis do mês. Pode passar de 100. */
   percentual: number;
+  /** Dias úteis do mês — o denominador, para a tela mostrar "x de y". */
+  base: number;
   /** true quando o valor veio de uma correção manual, não do calendário. */
   manual: boolean;
 }
@@ -84,12 +106,15 @@ export interface Ocupacao {
 export function calcularOcupacao(
   diarias: number,
   horas: number,
-  manual: boolean
+  manual: boolean,
+  base: number
 ): Ocupacao {
   const totalDiarias = diarias + horas / HORAS_POR_DIARIA;
+  const denominador = base > 0 ? base : 1;
   return {
     totalDiarias: Math.round(totalDiarias * 100) / 100,
-    percentual: Math.round((totalDiarias / DIARIAS_BASE_MES) * 1000) / 10,
+    percentual: Math.round((totalDiarias / denominador) * 1000) / 10,
+    base,
     manual,
   };
 }

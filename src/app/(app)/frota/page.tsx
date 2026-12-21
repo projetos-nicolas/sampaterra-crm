@@ -358,6 +358,7 @@ function ManutencaoTab() {
           machineId={ocupacaoDe.machine.id}
           machineNome={ocupacaoDe.machine.plateOrCode || ocupacaoDe.machine.name}
           month={month}
+          base={ocupacaoDe.ocupacao.base}
           diariasCalculadas={ocupacaoDe.ocupacao.diariasCalculadas}
           atual={{
             diarias: ocupacaoDe.ocupacao.totalDiarias,

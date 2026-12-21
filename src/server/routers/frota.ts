@@ -12,6 +12,7 @@ import {
   limitesDoMes,
   diariasDeLocacoes,
   calcularOcupacao,
+  diasUteisDoMes,
 } from "../utils/ocupacao";
 
 // ── schemas ───────────────────────────────────────────────────────────────────
@@ -570,6 +571,8 @@ export const frotaRouter = createTRPCRouter({
     .input(z.object({ month: z.string().refine(mesValido, "Mês inválido (use AAAA-MM).") }))
     .query(async ({ ctx, input }) => {
       const { inicio, fim } = limitesDoMes(input.month);
+      // 100% = todos os dias úteis deste mês, para mês cheio bater redondo
+      const base = diasUteisDoMes(input.month);
 
       const [machines, correcoes] = await Promise.all([
         ctx.prisma.machine.findMany({
@@ -591,8 +594,8 @@ export const frotaRouter = createTRPCRouter({
       return machines.map((m) => {
         const correcao = porMaquina.get(m.id);
         const ocupacao = correcao
-          ? calcularOcupacao(Number(correcao.diarias), Number(correcao.horas), true)
-          : calcularOcupacao(diariasDeLocacoes(m.rentals, input.month), 0, false);
+          ? calcularOcupacao(Number(correcao.diarias), Number(correcao.horas), true, base)
+          : calcularOcupacao(diariasDeLocacoes(m.rentals, input.month), 0, false, base);
 
         return {
           machineId: m.id,

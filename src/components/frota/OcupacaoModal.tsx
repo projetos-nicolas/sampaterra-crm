@@ -15,13 +15,13 @@ import { mensagemErro } from "@/lib/erros";
 import { ErroInline, toastOk } from "@/components/Toast";
 import { mesPorExtenso, corDaOcupacao } from "@/lib/frotaCategorias";
 
-const DIARIAS_BASE_MES = 22;
 const HORAS_POR_DIARIA = 8;
 
 export function OcupacaoModal({
   machineId,
   machineNome,
   month,
+  base,
   diariasCalculadas,
   atual,
   onClose,
@@ -29,6 +29,8 @@ export function OcupacaoModal({
   machineId: string;
   machineNome: string;
   month: string;
+  /** Dias úteis do mês — 100% é trabalhar todos eles. */
+  base: number;
   /** Diárias que as locações cobrem — a base que o usuário ajusta. */
   diariasCalculadas: number;
   /** Correção já gravada, se houver. */
@@ -47,7 +49,7 @@ export function OcupacaoModal({
   const nDiarias = parseFloat(diarias.replace(",", ".")) || 0;
   const nHoras = parseFloat(horas.replace(",", ".")) || 0;
   const total = nDiarias + nHoras / HORAS_POR_DIARIA;
-  const percentual = Math.round((total / DIARIAS_BASE_MES) * 1000) / 10;
+  const percentual = Math.round((total / (base > 0 ? base : 1)) * 1000) / 10;
 
   const salvar = trpc.frota.salvarOcupacao.useMutation({
     onSuccess: () => {
@@ -89,9 +91,10 @@ export function OcupacaoModal({
           <ErroInline mensagem={erro} />
 
           <div className="rounded-lg bg-gray-50 border border-gray-200 px-3 py-2.5 text-xs text-gray-500 leading-relaxed">
-            Pelas locações registradas, esta máquina trabalhou{" "}
-            <strong className="text-gray-800">{diariasCalculadas} diária(s)</strong> em dias úteis
-            neste mês. Ajuste abaixo se houve meio período, sábado ou turno extra.
+            Este mês tem <strong className="text-gray-800">{base} dias úteis</strong> — trabalhar
+            todos eles é 100%. Pelas locações registradas, esta máquina trabalhou{" "}
+            <strong className="text-gray-800">{diariasCalculadas} diária(s)</strong>. Ajuste abaixo
+            se houve meio período, sábado ou turno extra.
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -116,7 +119,7 @@ export function OcupacaoModal({
           <div className="flex items-center justify-between rounded-xl border border-gray-200 px-4 py-3">
             <div className="text-xs text-gray-500">
               <div className="font-semibold text-gray-700">{total.toFixed(2).replace(".", ",")} diárias</div>
-              <div>sobre {DIARIAS_BASE_MES} do mês</div>
+              <div>sobre {base} dias úteis do mês</div>
             </div>
             <span className={`text-lg font-extrabold px-3 py-1 rounded-lg border ${corDaOcupacao(percentual)}`}>
               {percentual.toLocaleString("pt-BR")}%
@@ -125,7 +128,8 @@ export function OcupacaoModal({
 
           {percentual > 100 && (
             <p className="text-xs text-violet-600">
-              Acima de 100% — a máquina trabalhou mais que as 22 diárias do mês. É proposital, não há teto.
+              Acima de 100% — a máquina trabalhou mais que os {base} dias úteis do mês (sábado,
+              turno extra). É proposital, não há teto.
             </p>
           )}
         </div>
