@@ -24,6 +24,37 @@ const MENSAGEM_ERRO: Record<string, string> = {
   "aborted": "",
 };
 
+/**
+ * Descobre por que o microfone falhou. Devolve a mensagem certa, ou null
+ * para manter a mensagem padrão.
+ */
+async function diagnosticarMicrofone(): Promise<string | null> {
+  try {
+    const microfones = (await navigator.mediaDevices.enumerateDevices()).filter(
+      (d) => d.kind === "audioinput"
+    ).length;
+    if (microfones === 0) {
+      return (
+        "Nenhum microfone disponível neste computador. Confira se há um conectado e, no Windows, " +
+        "em Configurações › Privacidade e segurança › Microfone, ligue o acesso para os aplicativos."
+      );
+    }
+    const estado = await navigator.permissions
+      .query({ name: "microphone" as PermissionName })
+      .then((r) => r.state)
+      .catch(() => null);
+    if (estado === "granted") {
+      return (
+        "O site tem permissão, mas o microfone não respondeu. Ele pode estar em uso por outro programa " +
+        "ou bloqueado pelo Windows (Configurações › Privacidade e segurança › Microfone)."
+      );
+    }
+  } catch {
+    /* sem como diagnosticar — fica a mensagem padrão */
+  }
+  return null;
+}
+
 export function useDitado({ onFinal }: { onFinal?: (texto: string) => void } = {}) {
   const [suportado, setSuportado] = useState(true);
   const [estado, setEstado] = useState<Estado>("parado");
@@ -68,8 +99,15 @@ export function useDitado({ onFinal }: { onFinal?: (texto: string) => void } = {
         return; // o onend decide se reinicia
       }
       querOuvir.current = false;
-      setErro(msg);
       setEstado("erro");
+      setErro(msg);
+      // "not-allowed" é o mesmo erro para duas causas diferentes: o usuário
+      // negou o site, ou o computador não tem microfone disponível (nenhum
+      // ligado, ou o Windows bloqueia o acesso dos apps). Na segunda, mandar
+      // a pessoa ao cadeado do site não resolve nada — então confere qual é.
+      if (e.error === "not-allowed" || e.error === "audio-capture") {
+        diagnosticarMicrofone().then((m) => m && setErro(m));
+      }
     };
 
     // O Chrome encerra sozinho depois de alguns segundos de silêncio. Se o
