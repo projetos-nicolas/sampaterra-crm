@@ -105,6 +105,53 @@ enum MachineStatus {
   inativa
 }
 
+/// Categoria de um lançamento da máquina.
+///
+/// Custos e manutenções vivem na mesma tabela, separados por isto: troca de
+/// óleo é manutenção E custo ao mesmo tempo, e em duas tabelas o usuário nunca
+/// saberia onde procurar. Um custo puro entra com `immobilizes = false`.
+enum MaintenanceCategory {
+  manutencao
+  troca_oleo
+  troca_filtro
+  lubrificacao
+  mangueiras
+  abastecimento
+  lavagem
+  outros
+}
+
+// ============================================================
+// OCUPAÇÃO MENSAL DA FROTA
+// ============================================================
+
+/// Correção manual da ocupação de um mês.
+///
+/// O percentual normal é calculado das locações já registradas — não faz
+/// sentido redigitar o que o sistema já sabe. Esta tabela só existe para o
+/// que o calendário não conta: meio período, sábado, turno extra. Quando não
+/// há linha para o mês, vale o cálculo automático.
+///
+/// Base: 22 diárias = 100%, 8 horas = 1 diária, sem teto (26/22 = 118%).
+model MachineOccupancy {
+  id        String   @id @default(uuid())
+  machineId String   @map("machine_id")
+  /// Mês de referência no formato 'YYYY-MM'.
+  month     String
+  diarias   Decimal  @default(0) @db.Decimal(6, 2)
+  horas     Decimal  @default(0) @db.Decimal(6, 2)
+  obra      String?
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  machine   Machine  @relation(fields: [machineId], references: [id], onDelete: Cascade)
+
+  @@unique([machineId, month])
+  @@index([month])
+  @@map("machine_occupancy")
+}
+
 // ============================================================
 // USUÁRIOS (sistema interno)
 // ============================================================
@@ -571,6 +618,11 @@ model Machine {
   year        Int?
   photoPath   String?       @map("photo_path") // foto fixa da máquina — Supabase Storage
   status      MachineStatus @default(disponivel)
+  /// Onde a máquina está quando NÃO está locada (pátio, oficina, outro
+  /// endereço). Locada, o card mostra o endereço da locação ativa.
+  currentLocation String?   @map("current_location")
+  /// Horímetro atual, base dos lembretes de manutenção por hora de uso.
+  hourMeter   Int?          @map("hour_meter")
   notes       String?
   active      Boolean       @default(true)
   createdAt   DateTime      @default(now()) @map("created_at")
@@ -579,6 +631,7 @@ model Machine {
   maintenances          MachineMaintenance[]
   rentals               MachineRental[]
   preventiveMaintenances MachinePreventiveMaintenance[]
+  occupancies           MachineOccupancy[]
 
   @@map("machines")
 }
@@ -594,6 +647,12 @@ model MachineMaintenance {
   operatorId  String?  @map("operator_id")   // operador cadastrado (preferencial)
   description String   // o que foi feito
   cost        Decimal? @db.Decimal(12, 2)
+  /// Separa manutenção de custo operacional (abastecimento, lavagem...).
+  category    MaintenanceCategory @default(manutencao)
+  /// Cliente/obra onde o gasto aconteceu — texto livre.
+  obra        String?
+  /// Horímetro no momento do lançamento.
+  hourMeter   Int?     @map("hour_meter")
   photos      String[] // storage paths das fotos da manutenção
   createdAt   DateTime @default(now()) @map("created_at")
 
@@ -602,6 +661,7 @@ model MachineMaintenance {
 
   @@index([machineId])
   @@index([date, endDate])
+  @@index([category])
   @@map("machine_maintenances")
 }
 
@@ -644,6 +704,9 @@ model MachinePreventiveMaintenance {
   photoPath    String?   @map("photo_path")   // foto de referência — Supabase Storage
   dueDate      DateTime? @map("due_date")    // data prevista
   intervalDays Int?      @map("interval_days") // periodicidade em dias (opcional)
+  category     MaintenanceCategory @default(manutencao)
+  /// Lembrete por hora de uso em vez de data — base dos alertas futuros.
+  dueHourMeter Int?      @map("due_hour_meter")
   done         Boolean   @default(false)
   doneAt       DateTime? @map("done_at")
   createdAt    DateTime  @default(now()) @map("created_at")

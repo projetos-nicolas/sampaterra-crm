@@ -6,6 +6,8 @@ import { getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
 import { mensagemErro } from "@/lib/erros";
 import { useEnviarArquivo } from "@/lib/upload";
 import { reduzirImagem } from "@/lib/imagem";
+import { CATEGORIAS, CATEGORIA_LABEL } from "@/lib/frotaCategorias";
+import type { MaintenanceCategory } from "@prisma/client";
 
 type MaintenanceData = {
   id: string;
@@ -17,6 +19,8 @@ type MaintenanceData = {
   operatorId?: string | null;
   description: string;
   cost: number | string | null;
+  category?: MaintenanceCategory;
+  obra?: string | null;
   photos: string[];
 };
 
@@ -41,6 +45,8 @@ export function MaintenanceModal({
     operador: maintenance?.operador ?? "",
     description: maintenance?.description ?? "",
     cost: maintenance?.cost ? String(maintenance.cost) : "",
+    category: (maintenance?.category ?? "manutencao") as MaintenanceCategory,
+    obra: maintenance?.obra ?? "",
   });
   // Locações que colidem com esta manutenção, devolvidas pelo servidor
   const [conflitos, setConflitos] = useState<any[]>([]);
@@ -116,6 +122,8 @@ export function MaintenanceModal({
       operador: form.operador.trim() || undefined,
       description: form.description.trim(),
       cost: form.cost ? parseFloat(form.cost.replace(",", ".")) : undefined,
+      category: form.category,
+      obra: form.obra.trim() || null,
       photos,
     };
     if (isEdit && maintenance) {
@@ -196,6 +204,37 @@ export function MaintenanceModal({
           <div>
             <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">O que foi feito *</label>
             <textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} className={inputCls} rows={3} placeholder="Ex: Troca de óleo hidráulico e filtros" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-500 mb-1.5">Categoria</label>
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIAS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, category: c }))}
+                  className={
+                    "px-2.5 py-1.5 rounded-lg text-xs font-medium border transition " +
+                    (form.category === c
+                      ? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
+                      : "bg-white text-gray-600 border-gray-200 hover:border-gray-300")
+                  }
+                >
+                  {CATEGORIA_LABEL[c]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-500 mb-1">Cliente / Obra</label>
+            <input
+              value={form.obra}
+              onChange={(e) => setForm((f) => ({ ...f, obra: e.target.value }))}
+              className={inputCls}
+              placeholder="Onde a máquina estava (opcional)"
+            />
           </div>
 
           <div>

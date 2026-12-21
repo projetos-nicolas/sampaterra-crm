@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure, adminProcedure } from "../trpc";
-import { MachineStatus, OperatorRole } from "@prisma/client";
+import { MachineStatus, OperatorRole, MaintenanceCategory } from "@prisma/client";
 import {
   attachDerivedStatus,
   findConflicts,
   daysBetween,
 } from "../utils/machineAvailability";
+import { CATEGORIA_LABEL } from "@/lib/frotaCategorias";
+import {
+  mesValido,
+  limitesDoMes,
+  diariasDeLocacoes,
+  calcularOcupacao,
+} from "../utils/ocupacao";
 
 // ── schemas ───────────────────────────────────────────────────────────────────
 
@@ -17,6 +24,10 @@ const machineUpsertSchema = z.object({
   model: z.string().optional(),
   year: z.number().int().optional(),
   photoPath: z.string().optional(),
+  // Onde a maquina esta quando NAO esta locada. Locada, o card usa o
+  // endereco da locacao ativa.
+  currentLocation: z.string().optional().nullable(),
+  hourMeter: z.number().int().min(0).optional().nullable(),
   notes: z.string().optional(),
   // `status` NAO entra mais aqui: e derivado das locacoes/manutencoes.
   // Para tirar de operacao use setMachineActive.
@@ -32,6 +43,9 @@ const maintenanceUpsertSchema = z.object({
   operatorId: z.string().uuid().optional().nullable(),
   description: z.string().min(1),
   cost: z.number().min(0).optional(),
+  category: z.nativeEnum(MaintenanceCategory).optional(),
+  obra: z.string().optional().nullable(),
+  hourMeter: z.number().int().min(0).optional().nullable(),
   photos: z.array(z.string()).optional(),
 });
 
@@ -66,6 +80,8 @@ const preventiveUpsertSchema = z.object({
   photoPath: z.string().optional().nullable(),
   dueDate: z.string().datetime().optional().nullable(),
   intervalDays: z.number().int().positive().optional().nullable(),
+  category: z.nativeEnum(MaintenanceCategory).optional(),
+  dueHourMeter: z.number().int().min(0).optional().nullable(),
   done: z.boolean().optional(),
 });
 
@@ -206,10 +222,21 @@ export const frotaRouter = createTRPCRouter({
           operatorId: input.operatorId ?? null,
           description: input.description,
           cost: input.cost,
+          category: input.category ?? "manutencao",
+          obra: input.obra ?? null,
+          hourMeter: input.hourMeter ?? null,
           photos: input.photos ?? [],
         },
         include: { machine: { select: { name: true } } },
       });
+
+      // Mantem o horimetro da maquina em dia a partir do ultimo lancamento.
+      if (input.hourMeter != null) {
+        await ctx.prisma.machine.update({
+          where: { id: input.machineId },
+          data: { hourMeter: input.hourMeter },
+        });
+      }
 
       // Se houver custo, cria automaticamente um gasto mensal do escritório
       if (input.cost != null && input.cost > 0) {
@@ -528,5 +555,184 @@ export const frotaRouter = createTRPCRouter({
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       return ctx.prisma.machinePreventiveMaintenance.delete({ where: { id: input.id } });
+    }),
+
+  // ── OCUPAÇÃO MENSAL ───────────────────────────────────────────────────────
+
+  /**
+   * Ocupação de todas as máquinas num mês.
+   *
+   * O percentual sai das locações registradas; a tabela machine_occupancy só
+   * entra quando houve correção manual daquele mês (meio período, sábado,
+   * turno extra). Ver src/server/utils/ocupacao.ts.
+   */
+  ocupacaoDoMes: protectedProcedure
+    .input(z.object({ month: z.string().refine(mesValido, "Mês inválido (use AAAA-MM).") }))
+    .query(async ({ ctx, input }) => {
+      const { inicio, fim } = limitesDoMes(input.month);
+
+      const [machines, correcoes] = await Promise.all([
+        ctx.prisma.machine.findMany({
+          where: { active: true },
+          select: {
+            id: true,
+            rentals: {
+              where: { startDate: { lte: fim }, endDate: { gte: inicio } },
+              select: { startDate: true, endDate: true, title: true },
+              orderBy: { startDate: "asc" },
+            },
+          },
+        }),
+        ctx.prisma.machineOccupancy.findMany({ where: { month: input.month } }),
+      ]);
+
+      const porMaquina = new Map(correcoes.map((c) => [c.machineId, c]));
+
+      return machines.map((m) => {
+        const correcao = porMaquina.get(m.id);
+        const ocupacao = correcao
+          ? calcularOcupacao(Number(correcao.diarias), Number(correcao.horas), true)
+          : calcularOcupacao(diariasDeLocacoes(m.rentals, input.month), 0, false);
+
+        return {
+          machineId: m.id,
+          ...ocupacao,
+          // Diárias que o calendário mostra, para a tela comparar com a correção
+          diariasCalculadas: diariasDeLocacoes(m.rentals, input.month),
+          obra: correcao?.obra ?? m.rentals[0]?.title ?? null,
+          notes: correcao?.notes ?? null,
+        };
+      });
+    }),
+
+  /** Grava (ou atualiza) a correção manual de um mês. */
+  salvarOcupacao: protectedProcedure
+    .input(
+      z.object({
+        machineId: z.string().uuid(),
+        month: z.string().refine(mesValido, "Mês inválido (use AAAA-MM)."),
+        diarias: z.number().min(0).max(366),
+        horas: z.number().min(0).max(1000),
+        obra: z.string().optional().nullable(),
+        notes: z.string().optional().nullable(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { machineId, month, ...dados } = input;
+      return ctx.prisma.machineOccupancy.upsert({
+        where: { machineId_month: { machineId, month } },
+        create: { machineId, month, ...dados },
+        update: dados,
+      });
+    }),
+
+  /** Apaga a correção e devolve o mês ao cálculo automático. */
+  limparOcupacao: protectedProcedure
+    .input(
+      z.object({
+        machineId: z.string().uuid(),
+        month: z.string().refine(mesValido, "Mês inválido (use AAAA-MM)."),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      await ctx.prisma.machineOccupancy.deleteMany({
+        where: { machineId: input.machineId, month: input.month },
+      });
+      return { ok: true };
+    }),
+
+  // ── CUSTOS ────────────────────────────────────────────────────────────────
+
+  /**
+   * Lançamento rápido de um gasto da máquina numa obra.
+   *
+   * Grava na mesma tabela das manutenções, separado por categoria: troca de
+   * óleo é manutenção e custo ao mesmo tempo, e em duas tabelas o usuário
+   * nunca saberia onde procurar. `immobilizes` fica false — lançar um
+   * abastecimento não pode tirar a máquina de operação.
+   */
+  lancarCusto: protectedProcedure
+    .input(
+      z.object({
+        machineId: z.string().uuid(),
+        category: z.nativeEnum(MaintenanceCategory),
+        date: z.string().datetime(),
+        cost: z.number().min(0),
+        obra: z.string().optional().nullable(),
+        description: z.string().optional().nullable(),
+        hourMeter: z.number().int().min(0).optional().nullable(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const quando = new Date(input.date);
+      const quem = ctx.session.user.name ?? ctx.session.user.email ?? "—";
+
+      const lancamento = await ctx.prisma.machineMaintenance.create({
+        data: {
+          machineId: input.machineId,
+          date: quando,
+          endDate: null,
+          immobilizes: false,
+          performedBy: quem,
+          description: input.description?.trim() || CATEGORIA_LABEL[input.category],
+          category: input.category,
+          obra: input.obra?.trim() || null,
+          cost: input.cost,
+          hourMeter: input.hourMeter ?? null,
+          photos: [],
+        },
+        include: { machine: { select: { name: true } } },
+      });
+
+      if (input.hourMeter != null) {
+        await ctx.prisma.machine.update({
+          where: { id: input.machineId },
+          data: { hourMeter: input.hourMeter },
+        });
+      }
+
+      // Espelha no caixa do escritório, igual ao que createMaintenance faz.
+      if (input.cost > 0) {
+        await ctx.prisma.officeExpense.create({
+          data: {
+            description: `${CATEGORIA_LABEL[input.category]} — ${lancamento.machine.name}` +
+              (input.obra ? ` — ${input.obra}` : ""),
+            category: "manutencao",
+            value: input.cost,
+            referenceDate: quando,
+          },
+        });
+      }
+
+      return lancamento;
+    }),
+
+  /** Lançamentos filtrados, com a soma do período. */
+  listCustos: protectedProcedure
+    .input(
+      z.object({
+        machineId: z.string().uuid().optional(),
+        month: z.string().refine(mesValido, "Mês inválido (use AAAA-MM).").optional(),
+        category: z.nativeEnum(MaintenanceCategory).optional(),
+        /** true = só o que tem valor lançado. */
+        somenteComCusto: z.boolean().default(true),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const periodo = input.month ? limitesDoMes(input.month) : null;
+
+      const itens = await ctx.prisma.machineMaintenance.findMany({
+        where: {
+          ...(input.machineId ? { machineId: input.machineId } : {}),
+          ...(input.category ? { category: input.category } : {}),
+          ...(input.somenteComCusto ? { cost: { gt: 0 } } : {}),
+          ...(periodo ? { date: { gte: periodo.inicio, lte: periodo.fim } } : {}),
+        },
+        include: { machine: { select: { id: true, name: true, plateOrCode: true } } },
+        orderBy: { date: "desc" },
+      });
+
+      const total = itens.reduce((soma, i) => soma + Number(i.cost ?? 0), 0);
+      return { itens, total, quantidade: itens.length };
     }),
 });

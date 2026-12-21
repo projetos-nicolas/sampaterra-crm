@@ -50,6 +50,8 @@ export function MachineModal({
     brand: machine?.brand ?? "",
     model: machine?.model ?? "",
     year: machine?.year ? String(machine.year) : "",
+    currentLocation: (machine as any)?.currentLocation ?? "",
+    hourMeter: (machine as any)?.hourMeter != null ? String((machine as any).hourMeter) : "",
     notes: machine?.notes ?? "",
   });
   const [photoPath, setPhotoPath] = useState(machine?.photoPath ?? "");
@@ -99,6 +101,8 @@ export function MachineModal({
       model: form.model || undefined,
       year: form.year ? parseInt(form.year) : undefined,
       photoPath: photoPath || undefined,
+      currentLocation: form.currentLocation.trim() || null,
+      hourMeter: form.hourMeter ? parseInt(form.hourMeter, 10) : null,
       notes: form.notes || undefined,
     };
     if (isEdit && machine) {
@@ -192,6 +196,35 @@ export function MachineModal({
               Definido automaticamente pelas locações e manutenções desta máquina.
               Para tirá-la de operação, use o botão <strong>Em operação</strong> no card da lista.
             </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                Onde está
+              </label>
+              <input
+                value={form.currentLocation}
+                onChange={(e) => setForm((f) => ({ ...f, currentLocation: e.target.value }))}
+                className={inputCls}
+                placeholder="Pátio, oficina, endereço..."
+              />
+              <p className="text-[10px] text-gray-400 mt-1">
+                Usado quando a máquina não está locada. Locada, o card mostra o endereço da obra.
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                Horímetro
+              </label>
+              <input
+                inputMode="numeric"
+                value={form.hourMeter}
+                onChange={(e) => setForm((f) => ({ ...f, hourMeter: e.target.value.replace(/\D/g, "") }))}
+                className={inputCls}
+                placeholder="horas"
+              />
+            </div>
           </div>
 
           <div>

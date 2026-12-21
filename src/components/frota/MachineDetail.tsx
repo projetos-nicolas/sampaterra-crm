@@ -8,6 +8,9 @@ import { MaintenanceModal } from "./MaintenanceModal";
 import { mensagemErro } from "@/lib/erros";
 import { useEnviarArquivo } from "@/lib/upload";
 import { reduzirImagem } from "@/lib/imagem";
+import { CustoModal } from "./CustoModal";
+import { CATEGORIAS, CATEGORIA_LABEL, CATEGORIA_COR } from "@/lib/frotaCategorias";
+import type { MaintenanceCategory } from "@prisma/client";
 
 const STATUS_COLOR: Record<string, string> = {
   disponivel: "bg-green-100 text-green-700",
@@ -187,6 +190,9 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
   const [tab, setTab] = useState<"historico" | "preventivas" | "locacoes">("historico");
   // Foto aberta em tamanho grande por cima do modal
   const [fotoAmpliada, setFotoAmpliada] = useState(false);
+  // Sub-aba do histórico: "" = tudo
+  const [filtroCategoria, setFiltroCategoria] = useState<MaintenanceCategory | "">("");
+  const [lancandoCusto, setLancandoCusto] = useState(false);
 
   if (!machine) return null;
 
@@ -274,15 +280,62 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
         {/* Histórico de Manutenções */}
         {tab === "historico" && (
           <div className="p-6">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
               <h3 className="font-bold text-gray-900 text-sm uppercase tracking-wide">Histórico</h3>
-              <button
-                onClick={() => setMaintModal({ open: true })}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F5A623] text-white text-xs font-semibold rounded-lg hover:bg-[#F7BB52] transition"
-              >
-                + Nova Manutenção
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setLancandoCusto(true)}
+                  title="Registrar um gasto sem abrir manutenção"
+                  className="px-3 py-1.5 border border-gray-300 text-gray-700 text-xs font-semibold rounded-lg hover:bg-gray-50 transition"
+                >
+                  + Lançar Custo
+                </button>
+                <button
+                  onClick={() => setMaintModal({ open: true })}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F5A623] text-white text-xs font-semibold rounded-lg hover:bg-[#F7BB52] transition"
+                >
+                  + Nova Manutenção
+                </button>
+              </div>
             </div>
+
+            {/* Sub-abas por categoria — só aparecem as que esta máquina tem */}
+            {machine.maintenances.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-3">
+                <button
+                  onClick={() => setFiltroCategoria("")}
+                  className={
+                    "px-2.5 py-1 rounded-full text-[11px] font-semibold border transition " +
+                    (filtroCategoria === ""
+                      ? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
+                      : "bg-white text-gray-500 border-gray-200 hover:border-gray-300")
+                  }
+                >
+                  Tudo ({machine.maintenances.length})
+                </button>
+                {CATEGORIAS.filter((c) =>
+                  machine.maintenances.some((m: any) => (m.category ?? "manutencao") === c)
+                ).map((c) => {
+                  const n = machine.maintenances.filter(
+                    (m: any) => (m.category ?? "manutencao") === c
+                  ).length;
+                  return (
+                    <button
+                      key={c}
+                      onClick={() => setFiltroCategoria(c)}
+                      className={
+                        "px-2.5 py-1 rounded-full text-[11px] font-semibold border transition " +
+                        (filtroCategoria === c
+                          ? "bg-[#1A1A1A] text-white border-[#1A1A1A]"
+                          : CATEGORIA_COR[c] + " hover:brightness-95")
+                      }
+                    >
+                      {CATEGORIA_LABEL[c]} ({n})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {machine.maintenances.length === 0 ? (
               <div className="py-8 text-center text-gray-400 text-sm bg-gray-50 rounded-lg">
@@ -290,10 +343,15 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
               </div>
             ) : (
               <div className="space-y-2 max-h-[52vh] overflow-y-auto">
-                {machine.maintenances.map((m: any) => (
+                {machine.maintenances
+                  .filter((m: any) => !filtroCategoria || (m.category ?? "manutencao") === filtroCategoria)
+                  .map((m: any) => (
                   <div key={m.id} className="border border-gray-200 rounded-lg p-3 hover:border-gray-300 transition cursor-pointer" onClick={() => setMaintModal({ open: true, maintenance: m })}>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`shrink-0 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full border ${CATEGORIA_COR[(m.category ?? "manutencao") as MaintenanceCategory]}`}>
+                          {CATEGORIA_LABEL[(m.category ?? "manutencao") as MaintenanceCategory]}
+                        </span>
                         <p className="text-sm font-semibold text-gray-900 truncate">{m.performedBy}</p>
                         {m.immobilizes && (
                           <span className="shrink-0 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
@@ -523,6 +581,14 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
           item={prevModal.item}
           onClose={() => setPrevModal({ open: false })}
           onSuccess={() => refetchPreventivas()}
+        />
+      )}
+
+      {lancandoCusto && (
+        <CustoModal
+          machineId={machine.id}
+          onClose={() => setLancandoCusto(false)}
+          onSuccess={() => refetch()}
         />
       )}
 
