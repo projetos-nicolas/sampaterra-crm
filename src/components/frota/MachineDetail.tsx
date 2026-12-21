@@ -185,6 +185,8 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
   const [maintModal, setMaintModal] = useState<{ open: boolean; maintenance?: any }>({ open: false });
   const [prevModal, setPrevModal] = useState<{ open: boolean; item?: any }>({ open: false });
   const [tab, setTab] = useState<"historico" | "preventivas" | "locacoes">("historico");
+  // Foto aberta em tamanho grande por cima do modal
+  const [fotoAmpliada, setFotoAmpliada] = useState(false);
 
   if (!machine) return null;
 
@@ -198,18 +200,37 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl my-8">
+      {/* max-w-4xl (896px) = ~34% mais largo que o max-w-2xl (672px) anterior */}
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl my-8">
         {/* Header */}
         <div className="p-6 border-b border-gray-100 flex items-start gap-4">
-          <div className="w-20 h-20 rounded-lg bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
-            {machine.photoPath ? (
-              <img src={getPublicUrl(STORAGE_BUCKETS.FROTA, machine.photoPath)} alt="" className="w-full h-full object-cover" />
-            ) : (
-              <svg viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="1.5" className="w-8 h-8">
+          {machine.photoPath ? (
+            <button
+              type="button"
+              onClick={() => setFotoAmpliada(true)}
+              title="Ver a foto em tamanho grande"
+              className="group relative w-32 h-32 rounded-lg bg-gray-100 border border-gray-200 overflow-hidden shrink-0 cursor-zoom-in"
+            >
+              <img
+                src={getPublicUrl(STORAGE_BUCKETS.FROTA, machine.photoPath)}
+                alt={machine.name}
+                className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+              />
+              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+                <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"
+                     className="w-6 h-6 opacity-0 group-hover:opacity-100 transition-opacity drop-shadow">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M20 20l-3.5-3.5M11 8v6M8 11h6" strokeLinecap="round" />
+                </svg>
+              </span>
+            </button>
+          ) : (
+            <div className="w-32 h-32 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth="1.5" className="w-12 h-12">
                 <rect x="1" y="7" width="13" height="9" rx="1" /><path d="M14 10h4l3 3v3h-7z" />
               </svg>
-            )}
-          </div>
+            </div>
+          )}
           <div className="flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="font-bold text-gray-900 text-lg">{machine.name}</h2>
@@ -268,7 +289,7 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
                 Nenhuma manutenção registrada ainda.
               </div>
             ) : (
-              <div className="space-y-2 max-h-[40vh] overflow-y-auto">
+              <div className="space-y-2 max-h-[52vh] overflow-y-auto">
                 {machine.maintenances.map((m: any) => (
                   <div key={m.id} className="border border-gray-200 rounded-lg p-3 hover:border-gray-300 transition cursor-pointer" onClick={() => setMaintModal({ open: true, maintenance: m })}>
                     <div className="flex items-center justify-between gap-2">
@@ -331,7 +352,7 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
                 Nenhuma manutenção preventiva cadastrada ainda.
               </div>
             ) : (
-              <div className="space-y-2 max-h-[45vh] overflow-y-auto">
+              <div className="space-y-2 max-h-[56vh] overflow-y-auto">
                 {/* Pendentes */}
                 {pendentes.map((p: any) => {
                   const vencida = isVencida(p);
@@ -418,7 +439,7 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
                 Nenhuma locação registrada ainda.
               </div>
             ) : (
-              <div className="space-y-2 max-h-[45vh] overflow-y-auto">
+              <div className="space-y-2 max-h-[56vh] overflow-y-auto">
                 {machine.rentals.map((r: any) => (
                   <div key={r.id} className="border border-gray-200 rounded-lg p-3">
                     <div className="flex items-start justify-between gap-2">
@@ -503,6 +524,36 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
           onClose={() => setPrevModal({ open: false })}
           onSuccess={() => refetchPreventivas()}
         />
+      )}
+
+      {/* Foto em tamanho grande — clique em qualquer lugar ou Esc para fechar */}
+      {fotoAmpliada && machine.photoPath && (
+        <div
+          role="dialog"
+          aria-label={`Foto de ${machine.name}`}
+          tabIndex={-1}
+          ref={(n) => n?.focus()}
+          onClick={() => setFotoAmpliada(false)}
+          onKeyDown={(e) => { if (e.key === "Escape") setFotoAmpliada(false); }}
+          className="fixed inset-0 z-[90] bg-black/80 flex items-center justify-center p-6 cursor-zoom-out outline-none"
+        >
+          <img
+            src={getPublicUrl(STORAGE_BUCKETS.FROTA, machine.photoPath)}
+            alt={machine.name}
+            className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+          />
+          <button
+            type="button"
+            onClick={() => setFotoAmpliada(false)}
+            aria-label="Fechar foto"
+            className="absolute top-4 right-5 text-white/70 hover:text-white text-3xl leading-none"
+          >
+            ×
+          </button>
+          <span className="absolute bottom-5 left-1/2 -translate-x-1/2 text-white/60 text-xs">
+            {machine.name}
+          </span>
+        </div>
       )}
     </div>
   );
