@@ -7,6 +7,8 @@ import { useSession } from "next-auth/react";
 import { UploadMultiplo } from "@/components/docs/UploadMultiplo";
 import { mensagemErro } from "@/lib/erros";
 import { toastErro } from "@/components/Toast";
+import { LinkArquivo } from "@/components/LinkArquivo";
+import { STORAGE_BUCKETS } from "@/lib/supabase";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -670,15 +672,22 @@ function AbaDocumentos({
           </p>
         )}
         {doc.assignedTo && <p className="text-xs text-gray-400 mt-0.5">👤 {doc.assignedTo}</p>}
-        {(doc.linkExterno || doc.storagePath) && (
+        {doc.storagePath ? (
+          <LinkArquivo
+            bucket={STORAGE_BUCKETS.DOCUMENTOS}
+            path={doc.storagePath}
+            className="mt-2 flex items-center gap-1 text-xs text-[#1A1A1A] hover:underline font-medium">
+            📄 Baixar arquivo
+          </LinkArquivo>
+        ) : doc.linkExterno ? (
           <a
-            href={doc.linkExterno || `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/documentos-tecnicos/${doc.storagePath}`}
+            href={doc.linkExterno}
             target="_blank" rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
             className="mt-2 flex items-center gap-1 text-xs text-[#1A1A1A] hover:underline font-medium">
-            {doc.storagePath ? "📄 Baixar arquivo" : "🔗 Abrir link"}
+            🔗 Abrir link
           </a>
-        )}
+        ) : null}
         {isSuperado ? (
           /* Restaurar da pasta Superados */
           <button
@@ -1014,17 +1023,16 @@ function AbaArquivosRecebidos({ projectId }: { projectId: string }) {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0 opacity-0 group-hover:opacity-100 transition">
-                <a
-                  href={`${SUPABASE_URL}/storage/v1/object/public/arquivos-recebidos/${file.storagePath}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <LinkArquivo
+                  bucket={STORAGE_BUCKETS.ARQUIVOS_RECEBIDOS}
+                  path={file.storagePath}
                   className="p-1.5 text-gray-400 hover:text-[#1A1A1A] hover:bg-[#1A1A1A]/8 rounded-lg transition"
                   title="Baixar arquivo"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                   </svg>
-                </a>
+                </LinkArquivo>
                 <button
                   onClick={() => { if (confirm(`Excluir "${file.name}"?`)) deleteMut.mutate({ id: file.id }); }}
                   className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition"

@@ -2,8 +2,10 @@
 
 import { useRef, useState } from "react";
 import { trpc } from "@/trpc/client";
-import { supabase, getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
+import { getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
 import { mensagemErro } from "@/lib/erros";
+import { useEnviarArquivo } from "@/lib/upload";
+import { reduzirImagem } from "@/lib/imagem";
 
 const CATEGORIES = [
   "Escavadeira", "Retroescavadeira", "Pá-Carregadeira", "Trator de Esteira",
@@ -70,17 +72,16 @@ export function MachineModal({
   const isPending = createMut.isPending || updateMut.isPending || deleteMut.isPending;
   const inputCls = "w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 text-sm focus:outline-none focus:ring-2 focus:ring-[#1A1A1A]";
 
+  const enviarArquivo = useEnviarArquivo();
+
   async function handlePhotoUpload(file: File) {
     setUploadingPhoto(true);
     setErro("");
     try {
-      const ext = file.name.split(".").pop() ?? "jpg";
-      const path = `machines/${Date.now()}.${ext}`;
-      const { data, error } = await supabase.storage
-        .from(STORAGE_BUCKETS.FROTA)
-        .upload(path, file, { upsert: false, contentType: file.type });
-      if (error) throw error;
-      setPhotoPath(data.path);
+      const reduzida = await reduzirImagem(file);
+      const caminho = `machines/${Date.now()}.jpg`;
+      const path = await enviarArquivo(STORAGE_BUCKETS.FROTA, caminho, reduzida);
+      setPhotoPath(path);
     } catch (e: any) {
       setErro("Não consegui enviar a foto. " + mensagemErro(e));
     } finally {

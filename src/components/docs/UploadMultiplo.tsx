@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
-import { supabase, STORAGE_BUCKETS } from "@/lib/supabase";
+import { STORAGE_BUCKETS } from "@/lib/supabase";
 import { trpc } from "@/trpc/client";
+import { useEnviarArquivo } from "@/lib/upload";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -96,6 +97,9 @@ export function UploadMultiplo({ projectId, onSuccess, onCancel }: UploadMultipl
 
   // ── Upload ──────────────────────────────────────────────────────────────────
 
+  const enviarArquivo = useEnviarArquivo();
+
+
   async function fazerUpload() {
     if (!arquivos.length || enviando) return;
     setEnviando(true);
@@ -108,16 +112,12 @@ export function UploadMultiplo({ projectId, onSuccess, onCancel }: UploadMultipl
 
       try {
         const ext = arq.file.name.split(".").pop() ?? "";
-        const path = `${projectId}/${Date.now()}-${arq.nome.replace(/\s+/g, "-")}.${ext}`;
+        const caminho = `${projectId}/${Date.now()}-${arq.nome.replace(/\s+/g, "-")}.${ext}`;
 
-        const { data, error } = await supabase.storage
-          .from(STORAGE_BUCKETS.DOCUMENTOS)
-          .upload(path, arq.file, { upsert: false });
+        const path = await enviarArquivo(STORAGE_BUCKETS.DOCUMENTOS, caminho, arq.file);
 
-        if (error) throw new Error(error.message);
-
-        setArquivos((prev) => prev.map((a, idx) => idx === i ? { ...a, status: "concluido", progresso: 100, storagePath: data.path } : a));
-        resultados.push({ name: arq.nome, type: arq.tipo, storagePath: data.path, fileSize: arq.file.size });
+        setArquivos((prev) => prev.map((a, idx) => idx === i ? { ...a, status: "concluido", progresso: 100, storagePath: path } : a));
+        resultados.push({ name: arq.nome, type: arq.tipo, storagePath: path, fileSize: arq.file.size });
 
       } catch (err: any) {
         setArquivos((prev) => prev.map((a, idx) => idx === i ? { ...a, status: "erro", erro: err.message } : a));

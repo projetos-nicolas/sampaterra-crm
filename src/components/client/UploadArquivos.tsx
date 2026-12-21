@@ -2,9 +2,10 @@
 
 import { useState, useRef } from "react";
 import { trpc } from "@/trpc/client";
-import { supabase } from "@/lib/supabase";
+import { STORAGE_BUCKETS } from "@/lib/supabase";
+import { useEnviarArquivo } from "@/lib/upload";
 
-const BUCKET = "arquivos-recebidos";
+const BUCKET = STORAGE_BUCKETS.ARQUIVOS_RECEBIDOS;
 
 function fmtSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -22,6 +23,7 @@ export function UploadArquivos({
   onCancel: () => void;
 }) {
   const createMut = trpc.clientFiles.create.useMutation();
+  const enviarArquivo = useEnviarArquivo();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [files, setFiles] = useState<File[]>([]);
@@ -41,14 +43,8 @@ export function UploadArquivos({
     for (const file of files) {
       setProgress((p) => ({ ...p, [file.name]: "pending" }));
       try {
-        const ext = file.name.split(".").pop() ?? "";
-        const path = `${projectId}/${Date.now()}-${file.name.replace(/\s+/g, "_")}`;
-
-        const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
-          contentType: file.type,
-          upsert: false,
-        });
-        if (error) throw error;
+        const caminho = `${projectId}/${Date.now()}-${file.name.replace(/\s+/g, "_")}`;
+        const path = await enviarArquivo(BUCKET, caminho, file);
 
         await createMut.mutateAsync({
           projectId,

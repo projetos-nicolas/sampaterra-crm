@@ -2,8 +2,10 @@
 
 import { useRef, useState } from "react";
 import { trpc } from "@/trpc/client";
-import { supabase, getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
+import { getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
 import { mensagemErro } from "@/lib/erros";
+import { useEnviarArquivo } from "@/lib/upload";
+import { reduzirImagem } from "@/lib/imagem";
 
 type MaintenanceData = {
   id: string;
@@ -73,19 +75,18 @@ export function MaintenanceModal({
   const isPending = createMut.isPending || updateMut.isPending || deleteMut.isPending;
   const inputCls = "w-full px-3 py-2 rounded-lg border border-gray-200 bg-gray-50 text-sm focus:outline-none focus:ring-2 focus:ring-[#1A1A1A]";
 
+  const enviarArquivo = useEnviarArquivo();
+
+
   async function handlePhotosUpload(files: FileList) {
     setUploading(true);
     setErro("");
     try {
       const uploaded: string[] = [];
       for (const file of Array.from(files)) {
-        const ext = file.name.split(".").pop() ?? "jpg";
-        const path = `maintenances/${machineId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-        const { data, error } = await supabase.storage
-          .from(STORAGE_BUCKETS.FROTA)
-          .upload(path, file, { upsert: false, contentType: file.type });
-        if (error) throw error;
-        uploaded.push(data.path);
+        const reduzida = await reduzirImagem(file);
+        const caminho = `maintenances/${machineId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+        uploaded.push(await enviarArquivo(STORAGE_BUCKETS.FROTA, caminho, reduzida));
       }
       setPhotos((prev) => [...prev, ...uploaded]);
     } catch (e: any) {

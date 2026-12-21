@@ -2,10 +2,12 @@
 
 import { useRef, useState } from "react";
 import { trpc } from "@/trpc/client";
-import { supabase, getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
+import { getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
 import { MachineModal, STATUS_LABEL } from "./MachineModal";
 import { MaintenanceModal } from "./MaintenanceModal";
 import { mensagemErro } from "@/lib/erros";
+import { useEnviarArquivo } from "@/lib/upload";
+import { reduzirImagem } from "@/lib/imagem";
 
 const STATUS_COLOR: Record<string, string> = {
   disponivel: "bg-green-100 text-green-700",
@@ -56,19 +58,19 @@ function PreventiveModal({
 
   const isPending = createMut.isPending || updateMut.isPending || deleteMut.isPending;
 
+  const enviarArquivo = useEnviarArquivo();
+
+
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
     setErro("");
     try {
-      const ext = file.name.split(".").pop() ?? "jpg";
-      const path = `preventivas/${machineId}/${Date.now()}.${ext}`;
-      const { data, error } = await supabase.storage
-        .from(STORAGE_BUCKETS.FROTA)
-        .upload(path, file, { upsert: false, contentType: file.type });
-      if (error) throw error;
-      setPhotoPath(data.path);
+      const reduzida = await reduzirImagem(file);
+      const caminho = `preventivas/${machineId}/${Date.now()}.jpg`;
+      const path = await enviarArquivo(STORAGE_BUCKETS.FROTA, caminho, reduzida);
+      setPhotoPath(path);
     } catch (e: any) {
       setErro("Não consegui enviar a foto. " + mensagemErro(e));
     } finally {
