@@ -105,21 +105,11 @@ export interface PropostaPDFData {
   layout?: ProposalLayout | null;
 }
 
-export interface BankInfo {
-  banco: string;
-  empresa: string;
-  cnpj: string;
-  agencia: string;
-  conta: string;
-}
-
-export const DEFAULT_BANK_INFO: BankInfo = {
-  banco: "INTER - 077",
-  empresa: "SAMPA TERRA TERRAPLANAGEM E DEMOLICAO LTDA",
-  cnpj: "45.134.708/0001-73",
-  agencia: "0001",
-  conta: "8402098-9",
-};
+// Dados bancários moram em ./bancoPadrao — ver a nota de lá sobre por que
+// não podem ficar neste arquivo. Reexportados para não quebrar quem já usa.
+import { DEFAULT_BANK_INFO, type BankInfo } from "./bancoPadrao";
+export { DEFAULT_BANK_INFO };
+export type { BankInfo };
 
 // ─── Paleta ──────────────────────────────────────────────────────────────────
 

@@ -153,6 +153,50 @@ model MachineOccupancy {
 }
 
 // ============================================================
+// ANOTAÇÕES (escritas ou ditadas)
+// ============================================================
+
+enum NoteSource {
+  texto
+  voz
+}
+
+/// Anotação livre do CRM, escrita ou ditada por voz no navegador.
+///
+/// Pode ficar solta ou ligada a um cliente, lead, máquina ou projeto. Apagar
+/// o cadastro ligado não apaga a anotação (SetNull): o que foi anotado
+/// continua valendo como histórico.
+model Note {
+  id         String     @id @default(uuid())
+  content    String
+  source     NoteSource @default(texto)
+  /// Quem escreveu — guardado como texto para sobreviver à exclusão do usuário.
+  authorId   String?    @map("author_id")
+  authorName String?    @map("author_name")
+  clientId   String?    @map("client_id")
+  leadId     String?    @map("lead_id")
+  machineId  String?    @map("machine_id")
+  projectId  String?    @map("project_id")
+  pinned     Boolean    @default(false)
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  client     Client?    @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  lead       Lead?      @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  machine    Machine?   @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  project    Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  // Igual ao índice criado na migração (created_at desc) — mantém o
+  // schema e o banco alinhados caso alguém rode `prisma db push`.
+  @@index([createdAt(sort: Desc)])
+  @@index([clientId])
+  @@index([leadId])
+  @@index([machineId])
+  @@index([projectId])
+  @@map("notes")
+}
+
+// ============================================================
 // USUÁRIOS (sistema interno)
 // ============================================================
 
@@ -212,7 +256,7 @@ model Client {
   portalUsers  User[]       @relation("ClientUser")
   clientFiles  ClientFile[]
   machineRentals MachineRental[]
-
+  anotacoes      Note[]
   @@map("clients")
 }
 
@@ -258,7 +302,7 @@ model Lead {
   interactions    Interaction[]
   proposals       Proposal[]
   machineRentals  MachineRental[]
-
+  anotacoes       Note[]
   @@map("leads")
 }
 
@@ -412,7 +456,7 @@ model Project {
   technicalDocs   TechnicalDoc[]
   clientFiles     ClientFile[]
   paymentSchedule PaymentSchedule[]
-
+  anotacoes       Note[]
   @@map("projects")
 }
 
@@ -632,7 +676,7 @@ model Machine {
   rentals               MachineRental[]
   preventiveMaintenances MachinePreventiveMaintenance[]
   occupancies           MachineOccupancy[]
-
+  anotacoes             Note[]
   @@map("machines")
 }
 

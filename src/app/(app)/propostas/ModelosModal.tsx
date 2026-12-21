@@ -13,7 +13,7 @@ import { trpc } from "@/trpc/client";
 import { mensagemErro } from "@/lib/erros";
 import { toastErro, toastOk, ErroInline } from "@/components/Toast";
 import { secoesBase, CONDICOES_PAGAMENTO_BASE } from "@/lib/pdf/conteudoBase";
-import { DEFAULT_BANK_INFO } from "@/lib/pdf/PropostaPDF";
+import { DEFAULT_BANK_INFO } from "@/lib/pdf/bancoPadrao";
 import { ModeloPdfModal } from "./PdfModal";
 
 export function ModelosModal({ onClose }: { onClose: () => void }) {

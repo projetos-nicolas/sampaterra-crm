@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { trpc } from "@/trpc/client";
 import { formatCurrency } from "@/lib/utils";
@@ -368,6 +369,16 @@ export default function PipelinePage() {
   const [deleteMenuLeadId, setDeleteMenuLeadId] = useState<string | null>(null);
 
   const { data: pipeline, refetch } = trpc.leads.pipeline.useQuery();
+
+  // Vindo da busca geral (?lead=<id>): abre o lead direto
+  const leadDaUrl = useSearchParams().get("lead");
+  const roteador = useRouter();
+  useEffect(() => {
+    if (!leadDaUrl || !pipeline) return;
+    const achado = (Object.values(pipeline) as any[][]).flat().find((l: any) => l.id === leadDaUrl);
+    if (achado) setEditLead(achado as LeadData);
+    roteador.replace("/pipeline");
+  }, [leadDaUrl, pipeline, roteador]);
   const updateStatus = trpc.leads.updateStatus.useMutation({ onSuccess: () => refetch() });
 
   // Arrastar cards entre as fases. Os botões Avançar/Voltar continuam ali:

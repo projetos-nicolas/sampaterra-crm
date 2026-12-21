@@ -776,6 +776,8 @@ export const frotaRouter = createTRPCRouter({
           brand: true,
           model: true,
           plateOrCode: true,
+          category: true,
+          photoPath: true,
           rentals: {
             where: { startDate: { lte: fimAno }, endDate: { gte: inicioAno } },
             select: { startDate: true, endDate: true, dailyRate: true, title: true },
@@ -842,6 +844,10 @@ export const frotaRouter = createTRPCRouter({
           nome: [m.name, [m.brand, m.model].map((x) => x?.trim()).filter(Boolean).join(" ")]
             .filter(Boolean)
             .join(" · "),
+          codigo: m.name,
+          placa: m.plateOrCode,
+          categoria: m.category,
+          photoPath: m.photoPath,
           meses: linhas,
           totais: {
             diarias: diariasAno,

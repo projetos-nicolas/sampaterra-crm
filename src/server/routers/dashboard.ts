@@ -52,15 +52,17 @@ export const dashboardRouter = createTRPCRouter({
 
   // Funil comercial por estágio
   funnelSummary: protectedProcedure.query(async ({ ctx }) => {
-    const leads = await ctx.prisma.lead.findMany({
-      where: { status: { notIn: ["proposta_declinada", "perdido", "fechado_ganho"] } },
-      select: { status: true, estimatedValue: true, title: true, client: { select: { name: true, company: true } } },
-    });
-
-    const ganhos = await ctx.prisma.lead.findMany({
-      where: { status: "fechado_ganho" },
-      select: { estimatedValue: true },
-    });
+    // As duas em paralelo: em série eram duas voltas ao banco seguidas.
+    const [leads, ganhos] = await Promise.all([
+      ctx.prisma.lead.findMany({
+        where: { status: { notIn: ["proposta_declinada", "perdido", "fechado_ganho"] } },
+        select: { status: true, estimatedValue: true, title: true, client: { select: { name: true, company: true } } },
+      }),
+      ctx.prisma.lead.findMany({
+        where: { status: "fechado_ganho" },
+        select: { estimatedValue: true },
+      }),
+    ]);
 
     const byStage = {
       contato_inicial:     { count: 0, value: 0 },
@@ -84,33 +86,55 @@ export const dashboardRouter = createTRPCRouter({
   }),
 
   // Faturamento mensal — últimos 12 meses
+  /**
+   * Recebido vs. previsto nos últimos 12 meses.
+   *
+   * Antes eram 12 voltas seguidas ao banco (uma por mês, cada uma com duas
+   * agregações). Como o banco fica em São Paulo e cada volta custa ~100 ms,
+   * só este gráfico segurava o Dashboard em "—" por mais de um segundo.
+   * Agora são duas consultas no total e a separação por mês é feita aqui.
+   */
   monthlyRevenue: protectedProcedure.query(async ({ ctx }) => {
     const hoje = new Date();
-    const meses: { label: string; mes: number; ano: number; recebido: number; previsto: number }[] = [];
+    const inicioJanela = new Date(hoje.getFullYear(), hoje.getMonth() - 11, 1);
+    const fimJanela = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0, 23, 59, 59);
 
+    const [pagos, previstos] = await Promise.all([
+      ctx.prisma.paymentSchedule.findMany({
+        where: { paidAt: { gte: inicioJanela, lte: fimJanela } },
+        select: { paidAt: true, receivedValue: true },
+      }),
+      ctx.prisma.paymentSchedule.findMany({
+        where: { dueDate: { gte: inicioJanela, lte: fimJanela } },
+        select: { dueDate: true, expectedValue: true },
+      }),
+    ]);
+
+    const chave = (d: Date) => `${d.getFullYear()}-${d.getMonth()}`;
+    const recebidoPorMes = new Map<string, number>();
+    const previstoPorMes = new Map<string, number>();
+    for (const p of pagos) {
+      if (!p.paidAt) continue;
+      const k = chave(p.paidAt);
+      recebidoPorMes.set(k, (recebidoPorMes.get(k) ?? 0) + Number(p.receivedValue ?? 0));
+    }
+    for (const p of previstos) {
+      if (!p.dueDate) continue;
+      const k = chave(p.dueDate);
+      previstoPorMes.set(k, (previstoPorMes.get(k) ?? 0) + Number(p.expectedValue ?? 0));
+    }
+
+    const MESES_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+    const meses: { label: string; mes: number; ano: number; recebido: number; previsto: number }[] = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
-      const inicio = new Date(d.getFullYear(), d.getMonth(), 1);
-      const fim = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
-
-      const [recebido, previsto] = await Promise.all([
-        ctx.prisma.paymentSchedule.aggregate({
-          where: { paidAt: { gte: inicio, lte: fim } },
-          _sum: { receivedValue: true },
-        }),
-        ctx.prisma.paymentSchedule.aggregate({
-          where: { dueDate: { gte: inicio, lte: fim } },
-          _sum: { expectedValue: true },
-        }),
-      ]);
-
-      const MESES_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+      const k = chave(d);
       meses.push({
         label: `${MESES_PT[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
         mes: d.getMonth() + 1,
         ano: d.getFullYear(),
-        recebido: Number(recebido._sum.receivedValue ?? 0),
-        previsto: Number(previsto._sum.expectedValue ?? 0),
+        recebido: Math.round((recebidoPorMes.get(k) ?? 0) * 100) / 100,
+        previsto: Math.round((previstoPorMes.get(k) ?? 0) * 100) / 100,
       });
     }
 

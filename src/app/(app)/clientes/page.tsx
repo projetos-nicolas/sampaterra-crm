@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { trpc } from "@/trpc/client";
 import { formatDate, maskCPF, maskCNPJ, maskPhone, maskCEP, formatCpfCnpj } from "@/lib/utils";
@@ -752,6 +753,12 @@ export default function ClientesPage() {
   const isAdmin = (session?.user as any)?.role === "admin";
   const [showModal, setShowModal] = useState(false);
   const [search, setSearch] = useState("");
+  // Vindo da busca geral (?q=...): já abre filtrado — e refiltra se a
+  // busca for feita de novo com a página aberta (ela não recarrega).
+  const qDaUrl = useSearchParams().get("q");
+  useEffect(() => {
+    if (qDaUrl) setSearch(qDaUrl);
+  }, [qDaUrl]);
   const [selectedId, setSelectedId] = useState<string|null>(null);
   const { data, refetch } = trpc.clients.list.useQuery({ search: search||undefined });
   const clients = data?.items??[];

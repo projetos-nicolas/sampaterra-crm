@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { useMobileNav } from "@/components/layout/MobileNavContext";
+import { BuscaGeral } from "@/components/layout/BuscaGeral";
+import { CapturaVoz, MicIcon } from "@/components/anotacoes/CapturaVoz";
 
 export function TopBar() {
   const { data: session } = useSession();
@@ -14,6 +16,31 @@ export function TopBar() {
   // toque errado derrubava a sessão. Agora abre um menu.
   const [aberto, setAberto] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [buscando, setBuscando] = useState(false);
+  const [capturando, setCapturando] = useState(false);
+  const capturaRef = useRef<HTMLDivElement>(null);
+
+  // Ctrl+K (ou Cmd+K no Mac) abre a busca de qualquer tela
+  useEffect(() => {
+    function atalho(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setBuscando((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", atalho);
+    return () => window.removeEventListener("keydown", atalho);
+  }, []);
+
+  // Fecha a captura rápida ao clicar fora (o ditado em andamento para junto)
+  useEffect(() => {
+    if (!capturando) return;
+    function fora(e: MouseEvent) {
+      if (capturaRef.current && !capturaRef.current.contains(e.target as Node)) setCapturando(false);
+    }
+    document.addEventListener("mousedown", fora);
+    return () => document.removeEventListener("mousedown", fora);
+  }, [capturando]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -45,10 +72,45 @@ export function TopBar() {
             <line x1="3" y1="18" x2="21" y2="18" strokeLinecap="round" />
           </svg>
         </button>
-        <span className="hidden sm:inline text-sm text-gray-400">Sampa Terra CRM</span>
+        <button
+          onClick={() => setBuscando(true)}
+          className="flex items-center gap-2 h-9 pl-3 pr-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-400 text-sm transition w-9 sm:w-72"
+          title="Buscar (Ctrl+K)"
+          aria-label="Buscar"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 shrink-0">
+            <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+          </svg>
+          <span className="hidden sm:inline flex-1 text-left truncate">Buscar no CRM...</span>
+          <kbd className="hidden sm:inline text-[10px] font-semibold text-gray-400 border border-gray-200 bg-white rounded px-1.5 py-0.5">Ctrl K</kbd>
+        </button>
       </div>
+      {buscando && <BuscaGeral onClose={() => setBuscando(false)} />}
 
       <div className="flex items-center gap-2 sm:gap-3">
+        <div className="relative" ref={capturaRef}>
+          <button
+            onClick={() => setCapturando((v) => !v)}
+            title="Anotar ou lançar custo por voz"
+            aria-label="Anotar por voz"
+            className={
+              "w-9 h-9 rounded-lg flex items-center justify-center transition " +
+              (capturando ? "bg-[#F5A623] text-white" : "text-gray-500 hover:bg-gray-100")
+            }
+          >
+            <MicIcon className="w-[18px] h-[18px]" />
+          </button>
+          {capturando && (
+            <div className="absolute right-0 top-11 z-50 w-[min(92vw,440px)] rounded-xl border border-gray-200 bg-white shadow-2xl p-3 animate-[toastIn_.14s_ease-out]">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500">Anotar ou lançar custo</p>
+                <button onClick={() => setCapturando(false)} className="text-gray-300 hover:text-gray-600 text-lg leading-none">×</button>
+              </div>
+              <CapturaVoz compacto onSaved={() => setCapturando(false)} />
+            </div>
+          )}
+        </div>
+
         <div className="text-right hidden sm:block">
           <p className="text-sm font-semibold text-gray-900 leading-tight">{user?.name ?? "Usuário"}</p>
           <p className="text-xs text-gray-400">{user?.email}</p>

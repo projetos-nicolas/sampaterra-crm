@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { trpc } from "@/trpc/client";
 import { getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
 import { MachineModal, STATUS_LABEL } from "@/components/frota/MachineModal";
@@ -133,10 +134,14 @@ function LocalizacaoLinha({ machine, onSaved }: { machine: any; onSaved: () => v
   );
 }
 
-function ManutencaoTab() {
+function ManutencaoTab({ abrirMaquina }: { abrirMaquina?: string | null }) {
   const { data: machines, refetch } = trpc.frota.listMachines.useQuery({ includeInactive: true });
   const [newMachine, setNewMachine] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  // Pedido de abrir uma máquina vindo da página (busca geral / anotação)
+  useEffect(() => {
+    if (abrirMaquina) setDetailId(abrirMaquina);
+  }, [abrirMaquina]);
   const [lancandoCusto, setLancandoCusto] = useState<string | null>(null);
   const [month, setMonth] = useState(mesAtual());
   const [ocupacaoDe, setOcupacaoDe] = useState<any | null>(null);
@@ -377,6 +382,24 @@ function ManutencaoTab() {
 
 export default function FrotaPage() {
   const [tab, setTab] = useState<"manutencao" | "locacao" | "custos" | "desempenho" | "operadores">("manutencao");
+  // A troca de aba monta uma tela inteira (cards, calendário, tabelas). Fora de
+  // uma transição o React fazia isso tudo antes de pintar o clique, e o
+  // navegador mediu 845 ms de tela travada. Na transição o destaque da aba
+  // aparece na hora e o conteúdo vem em seguida.
+  const [trocando, startTransition] = useTransition();
+
+  // ?maquina=<id> (busca geral, anotação): vai para a aba Manutenção e abre a
+  // máquina. Lido a cada mudança do endereço, porque buscar outra máquina com
+  // a Frota já aberta não recarrega a página.
+  const maquinaDaUrl = useSearchParams().get("maquina");
+  const roteador = useRouter();
+  const [abrirMaquina, setAbrirMaquina] = useState<string | null>(null);
+  useEffect(() => {
+    if (!maquinaDaUrl) return;
+    setTab("manutencao");
+    setAbrirMaquina(maquinaDaUrl);
+    roteador.replace("/frota");
+  }, [maquinaDaUrl, roteador]);
 
   return (
     <div>
@@ -397,7 +420,7 @@ export default function FrotaPage() {
         ].map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id as any)}
+            onClick={() => startTransition(() => setTab(t.id as any))}
             className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition whitespace-nowrap ${
               tab === t.id
                 ? "border-[#1A1A1A] text-[#1A1A1A]"
@@ -409,11 +432,13 @@ export default function FrotaPage() {
         ))}
       </div>
 
-      {tab === "manutencao" && <ManutencaoTab />}
+      <div className={trocando ? "opacity-60 transition-opacity" : "transition-opacity"}>
+      {tab === "manutencao" && <ManutencaoTab abrirMaquina={abrirMaquina} />}
       {tab === "locacao" && <LocacaoCalendar />}
       {tab === "custos" && <CustosTab />}
       {tab === "desempenho" && <DesempenhoAnual />}
       {tab === "operadores" && <OperadoresTab />}
+      </div>
     </div>
   );
 }

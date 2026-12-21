@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { trpc } from "@/trpc/client";
 import { ProposalStatus } from "@prisma/client";
 import { useSession } from "next-auth/react";
@@ -106,6 +107,12 @@ export default function PropostasPage() {
   const isClient = (session?.user as any)?.role === "client";
   const [activeTab, setActiveTab] = useState<ProposalStatus | "todas">("todas");
   const [search, setSearch] = useState("");
+  // Vindo da busca geral (?q=...): já abre filtrado — e refiltra se a
+  // busca for feita de novo com a página aberta (ela não recarrega).
+  const qDaUrl = useSearchParams().get("q");
+  useEffect(() => {
+    if (qDaUrl) setSearch(qDaUrl);
+  }, [qDaUrl]);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [showModelos, setShowModelos] = useState(false);

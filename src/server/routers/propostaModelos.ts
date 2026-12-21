@@ -11,7 +11,7 @@ import { z } from "zod";
 import { createTRPCRouter, protectedProcedure, adminProcedure } from "../trpc";
 import { TRPCError } from "@trpc/server";
 import { secoesBase, CONDICOES_PAGAMENTO_BASE } from "@/lib/pdf/conteudoBase";
-import { DEFAULT_BANK_INFO } from "@/lib/pdf/PropostaPDF";
+import { DEFAULT_BANK_INFO } from "@/lib/pdf/bancoPadrao";
 
 const secaoSchema = z.object({
   id: z.string().min(1),

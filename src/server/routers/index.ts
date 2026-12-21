@@ -15,6 +15,8 @@ import { frotaRouter } from "./frota";
 import { operadoresRouter } from "./operadores";
 import { propostaModelosRouter } from "./propostaModelos";
 import { storageRouter } from "./storage";
+import { anotacoesRouter } from "./anotacoes";
+import { buscaRouter } from "./busca";
 
 export const appRouter = createTRPCRouter({
   clients: clientsRouter,
@@ -25,6 +27,8 @@ export const appRouter = createTRPCRouter({
   proposals: proposalsRouter,
   propostaModelos: propostaModelosRouter,
   storage: storageRouter,
+  anotacoes: anotacoesRouter,
+  busca: buscaRouter,
   docs: docsRouter,
   users: usersRouter,
   requests: requestsRouter,

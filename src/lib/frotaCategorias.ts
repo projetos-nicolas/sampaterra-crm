@@ -72,8 +72,15 @@ export function ultimosMeses(quantidade = 12, hoje = new Date()): string[] {
   return lista;
 }
 
-/** Cor do badge de ocupação: vermelho ocioso, verde saudável, roxo acima de 100%. */
+/**
+ * Cor do badge de ocupação: verde saudável, roxo acima de 100%.
+ *
+ * Zero fica cinza, não vermelho: máquina que simplesmente não teve locação no
+ * mês não é um alarme. Com 14 máquinas paradas em dezembro, a tela inteira
+ * ficava vermelha e o vermelho deixava de significar alguma coisa.
+ */
 export function corDaOcupacao(percentual: number): string {
+  if (percentual <= 0) return "bg-gray-50 text-gray-400 border-gray-200";
   if (percentual >= 100) return "bg-violet-100 text-violet-700 border-violet-200";
   if (percentual >= 70) return "bg-green-100 text-green-700 border-green-200";
   if (percentual >= 35) return "bg-amber-100 text-amber-700 border-amber-200";

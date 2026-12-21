@@ -13,7 +13,7 @@ import {
 } from "@/lib/pdf/pdfConfig";
 import { LayoutEditor } from "@/components/pdf/LayoutEditor";
 import { EQUIP_IMGS } from "@/lib/pdf/equipAssets";
-import { DEFAULT_BANK_INFO } from "@/lib/pdf/PropostaPDF";
+import { DEFAULT_BANK_INFO } from "@/lib/pdf/bancoPadrao";
 import { secoesBase, CONDICOES_PAGAMENTO_BASE } from "@/lib/pdf/conteudoBase";
 import { parseConteudoModelo, type ConteudoModelo } from "@/lib/pdf/modelos";
 import type { SecaoModelo } from "@/lib/pdf/pdfConfig";

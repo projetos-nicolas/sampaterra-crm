@@ -4,10 +4,11 @@ import { useMemo, useState } from "react";
 import { trpc } from "@/trpc/client";
 import { RentalModal } from "./RentalModal";
 
-// Paleta de cores Obraria: teal + orange + complementares
+// Paleta da Sampa Terra (preto + amarelo) + complementares.
+// Antes eram o verde-petróleo e o laranja da Obraria, herdados do outro CRM.
 const MACHINE_PALETTE = [
-  { bg: "bg-[#0D4A47]", text: "text-white", dot: "bg-[#0D4A47]" },
-  { bg: "bg-[#E8571A]", text: "text-white", dot: "bg-[#E8571A]" },
+  { bg: "bg-[#1A1A1A]", text: "text-white", dot: "bg-[#1A1A1A]" },
+  { bg: "bg-[#F5A623]", text: "text-white", dot: "bg-[#F5A623]" },
   { bg: "bg-teal-600",  text: "text-white", dot: "bg-teal-600"  },
   { bg: "bg-amber-500", text: "text-white", dot: "bg-amber-500" },
   { bg: "bg-blue-600",  text: "text-white", dot: "bg-blue-600"  },
@@ -96,12 +97,12 @@ export function LocacaoCalendar() {
           >›</button>
           <button
             onClick={() => setCursor(startOfMonth(new Date()))}
-            className="text-xs font-semibold text-gray-400 hover:text-[#0D4A47] ml-1 transition"
+            className="text-xs font-semibold text-gray-400 hover:text-[#1A1A1A] ml-1 transition"
           >Hoje</button>
         </div>
         <button
           onClick={() => setModal({ open: true })}
-          className="flex items-center gap-1.5 px-4 py-2 bg-[#E8571A] text-white text-sm font-bold rounded-lg hover:bg-[#c94715] transition"
+          className="flex items-center gap-1.5 px-4 py-2 bg-[#F5A623] text-white text-sm font-bold rounded-lg hover:bg-[#F7BB52] transition"
         >
           + Nova Locação
         </button>
@@ -125,7 +126,7 @@ export function LocacaoCalendar() {
       {/* ── Grade do calendário ── */}
       <div className="rounded-xl border border-gray-200 overflow-hidden bg-white shadow-sm">
         {/* Cabeçalho dos dias da semana */}
-        <div className="grid grid-cols-7 border-b border-gray-200 bg-[#0D4A47]">
+        <div className="grid grid-cols-7 border-b border-gray-200 bg-[#1A1A1A]">
           {DAY_LABELS.map(d => (
             <div key={d} className="py-2.5 text-center text-xs font-bold text-white/80 uppercase tracking-wider">
               {d}
@@ -148,12 +149,12 @@ export function LocacaoCalendar() {
                 key={day}
                 className={`min-h-[80px] border-r border-b border-gray-100 p-1.5 relative ${
                   isWeekend ? "bg-gray-50/60" : "bg-white"
-                } ${today_ ? "ring-2 ring-inset ring-[#E8571A]" : ""}`}
+                } ${today_ ? "ring-2 ring-inset ring-[#F5A623]" : ""}`}
               >
                 {/* Número do dia */}
                 <div className={`text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full mb-1 ${
                   today_
-                    ? "bg-[#E8571A] text-white"
+                    ? "bg-[#F5A623] text-white"
                     : isWeekend
                     ? "text-gray-400"
                     : "text-gray-700"
@@ -190,7 +191,7 @@ export function LocacaoCalendar() {
 
       {/* ── Lista do mês ── */}
       <div className="mt-6">
-        <h3 className="font-bold text-[#0D4A47] text-sm uppercase tracking-wider mb-3">
+        <h3 className="font-bold text-[#1A1A1A] text-sm uppercase tracking-wider mb-3">
           Locações — {MONTH_NAMES[cursor.getMonth()]}
         </h3>
         {!rentals || rentals.length === 0 ? (
@@ -205,7 +206,7 @@ export function LocacaoCalendar() {
                 <div
                   key={r.id}
                   onClick={() => setModal({ open: true, rental: r })}
-                  className="flex items-center gap-3 border border-gray-200 rounded-xl p-3 hover:border-[#0D4A47]/30 hover:shadow-sm cursor-pointer transition bg-white"
+                  className="flex items-center gap-3 border border-gray-200 rounded-xl p-3 hover:border-[#1A1A1A]/30 hover:shadow-sm cursor-pointer transition bg-white"
                 >
                   <span className={`w-3 h-3 rounded-full flex-shrink-0 ${p.dot}`} />
                   <div className="flex-1 min-w-0">
