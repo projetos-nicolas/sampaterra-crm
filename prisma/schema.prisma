@@ -674,6 +674,9 @@ model MachineRental {
   title      String    // ex: nome do cliente/obra
   operador   String?   @map("operador")  // operador responsável pela locação
   location   String?   @map("location")  // local/obra onde a máquina está alocada
+  /// Valor da diária cobrada. A receita do mês é esta diária multiplicada
+  /// pelos dias trabalhados — é o que permite medir lucro por máquina.
+  dailyRate  Decimal?  @map("daily_rate") @db.Decimal(12, 2)
   startDate  DateTime  @map("start_date")
   endDate    DateTime  @map("end_date")
   notes      String?

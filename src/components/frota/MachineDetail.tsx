@@ -9,6 +9,7 @@ import { mensagemErro } from "@/lib/erros";
 import { useEnviarArquivo } from "@/lib/upload";
 import { reduzirImagem } from "@/lib/imagem";
 import { CustoModal } from "./CustoModal";
+import { DesempenhoAnual } from "./DesempenhoAnual";
 import { CATEGORIAS, CATEGORIA_LABEL, CATEGORIA_COR } from "@/lib/frotaCategorias";
 import type { MaintenanceCategory } from "@prisma/client";
 
@@ -187,7 +188,7 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
   const [editMachine, setEditMachine] = useState(false);
   const [maintModal, setMaintModal] = useState<{ open: boolean; maintenance?: any }>({ open: false });
   const [prevModal, setPrevModal] = useState<{ open: boolean; item?: any }>({ open: false });
-  const [tab, setTab] = useState<"historico" | "preventivas" | "locacoes">("historico");
+  const [tab, setTab] = useState<"historico" | "preventivas" | "locacoes" | "ano">("historico");
   // Foto aberta em tamanho grande por cima do modal
   const [fotoAmpliada, setFotoAmpliada] = useState(false);
   // Sub-aba do histórico: "" = tudo
@@ -262,6 +263,7 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
             { id: "historico", label: "Histórico de Manutenções" },
             { id: "preventivas", label: `Preventivas${pendentes.length > 0 ? ` (${pendentes.length})` : ""}` },
             { id: "locacoes", label: `Locações${machine.rentals?.length ? ` (${machine.rentals.length})` : ""}` },
+            { id: "ano", label: "Desempenho do ano" },
           ] as const).map((t) => (
             <button
               key={t.id}
@@ -487,6 +489,12 @@ export function MachineDetail({ machineId, onClose }: { machineId: string; onClo
         )}
 
         {/* Locações — quem operou a máquina e por quantos dias */}
+        {tab === "ano" && (
+          <div className="p-6">
+            <DesempenhoAnual machineId={machine.id} />
+          </div>
+        )}
+
         {tab === "locacoes" && (
           <div className="p-6">
             <h3 className="font-bold text-gray-900 text-sm uppercase tracking-wide mb-3">

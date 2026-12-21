@@ -118,3 +118,65 @@ export function calcularOcupacao(
     manual,
   };
 }
+
+// ── Desempenho anual ────────────────────────────────────────────────────────
+
+/** Os doze meses de um ano, em 'YYYY-MM'. */
+export function mesesDoAno(ano: number): string[] {
+  return Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`);
+}
+
+export interface LocacaoComValor {
+  startDate: Date;
+  endDate: Date;
+  /** Valor da diária. Null quando a locação foi registrada sem preço. */
+  dailyRate: number | null;
+}
+
+/**
+ * Receita de um mês: para cada locação, os dias úteis que ela cobre dentro
+ * do mês multiplicados pela diária dela.
+ *
+ * Locação sem diária preenchida entra como zero — e é por isso que a tela
+ * avisa quantas locações estão sem preço, em vez de fingir que o lucro está
+ * completo.
+ */
+export function receitaDoMes(
+  rentals: LocacaoComValor[],
+  mes: string
+): { receita: number; diariasFaturadas: number; semPreco: number } {
+  let receita = 0;
+  let diariasFaturadas = 0;
+  let semPreco = 0;
+
+  for (const r of rentals) {
+    const dias = diariasDeLocacoes([r], mes);
+    if (dias === 0) continue;
+    if (r.dailyRate == null) {
+      semPreco++;
+      continue;
+    }
+    receita += dias * r.dailyRate;
+    diariasFaturadas += dias;
+  }
+
+  return { receita: Math.round(receita * 100) / 100, diariasFaturadas, semPreco };
+}
+
+/**
+ * Ajusta a receita quando o usuário corrigiu as diárias do mês à mão.
+ *
+ * A correção existe justamente para o que o calendário não conta (meio
+ * período, sábado). Mantemos o preço médio por diária daquele mês e
+ * aplicamos às diárias corrigidas — é a leitura mais fiel sem pedir ao
+ * usuário que redigite valor.
+ */
+export function receitaAjustada(
+  receitaCalculada: number,
+  diariasCalculadas: number,
+  diariasReais: number
+): number {
+  if (diariasCalculadas <= 0 || receitaCalculada <= 0) return receitaCalculada;
+  const precoMedio = receitaCalculada / diariasCalculadas;
+  return Math.round(precoMedio * diariasReais * 100) / 100;
+}

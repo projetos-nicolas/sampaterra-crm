@@ -13,6 +13,9 @@ import {
   diariasDeLocacoes,
   calcularOcupacao,
   diasUteisDoMes,
+  mesesDoAno,
+  receitaDoMes,
+  receitaAjustada,
 } from "../utils/ocupacao";
 
 // ── schemas ───────────────────────────────────────────────────────────────────
@@ -67,6 +70,7 @@ const rentalUpsertSchema = z.object({
   title: z.string().min(1),
   operador: z.string().optional(),
   location: z.string().optional(),
+  dailyRate: z.number().min(0).optional().nullable(),
   startDate: z.string().datetime(),
   endDate: z.string().datetime(),
   notes: z.string().optional(),
@@ -402,6 +406,7 @@ export const frotaRouter = createTRPCRouter({
           title: input.title,
           operador: input.operador,
           location: input.location,
+          dailyRate: input.dailyRate ?? null,
           startDate: start,
           endDate: end,
           notes: input.notes,
@@ -737,5 +742,121 @@ export const frotaRouter = createTRPCRouter({
 
       const total = itens.reduce((soma, i) => soma + Number(i.cost ?? 0), 0);
       return { itens, total, quantidade: itens.length };
+    }),
+
+  // ── DESEMPENHO ANUAL ──────────────────────────────────────────────────────
+
+  /**
+   * Resumo de um ano inteiro: quanto a máquina rodou, faturou e custou,
+   * mês a mês.
+   *
+   * Receita = dias trabalhados × diária da locação. Custo = tudo que foi
+   * lançado em machine_maintenances com valor. Locação registrada sem diária
+   * entra como receita zero e é contada em `locacoesSemPreco`, para a tela
+   * avisar em vez de mostrar um lucro que não é verdade.
+   */
+  desempenhoAnual: protectedProcedure
+    .input(
+      z.object({
+        year: z.number().int().min(2000).max(2100),
+        /** Sem isto, devolve todas as máquinas ativas. */
+        machineId: z.string().uuid().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const inicioAno = new Date(Date.UTC(input.year, 0, 1, 0, 0, 0));
+      const fimAno = new Date(Date.UTC(input.year, 11, 31, 23, 59, 59));
+      const meses = mesesDoAno(input.year);
+
+      const machines = await ctx.prisma.machine.findMany({
+        where: input.machineId ? { id: input.machineId } : { active: true },
+        select: {
+          id: true,
+          name: true,
+          brand: true,
+          model: true,
+          plateOrCode: true,
+          rentals: {
+            where: { startDate: { lte: fimAno }, endDate: { gte: inicioAno } },
+            select: { startDate: true, endDate: true, dailyRate: true, title: true },
+          },
+          maintenances: {
+            where: { date: { gte: inicioAno, lte: fimAno } },
+            select: { date: true, cost: true, category: true, description: true },
+          },
+          occupancies: { where: { month: { startsWith: `${input.year}-` } } },
+        },
+        orderBy: { name: "asc" },
+      });
+
+      return machines.map((m) => {
+        const correcoes = new Map(m.occupancies.map((o) => [o.month, o]));
+
+        const linhas = meses.map((mes) => {
+          const base = diasUteisDoMes(mes);
+          const diariasCalculadas = diariasDeLocacoes(m.rentals, mes);
+          const correcao = correcoes.get(mes);
+
+          const diarias = correcao
+            ? Number(correcao.diarias) + Number(correcao.horas) / 8
+            : diariasCalculadas;
+
+          const bruta = receitaDoMes(
+            m.rentals.map((r) => ({
+              startDate: r.startDate,
+              endDate: r.endDate,
+              dailyRate: r.dailyRate == null ? null : Number(r.dailyRate),
+            })),
+            mes
+          );
+
+          const receita = correcao
+            ? receitaAjustada(bruta.receita, diariasCalculadas, diarias)
+            : bruta.receita;
+
+          const custo = m.maintenances
+            .filter((mt) => mt.date.toISOString().slice(0, 7) === mes)
+            .reduce((soma, mt) => soma + Number(mt.cost ?? 0), 0);
+
+          return {
+            month: mes,
+            base,
+            diarias: Math.round(diarias * 100) / 100,
+            percentual: Math.round((diarias / (base || 1)) * 1000) / 10,
+            manual: !!correcao,
+            receita: Math.round(receita * 100) / 100,
+            custo: Math.round(custo * 100) / 100,
+            resultado: Math.round((receita - custo) * 100) / 100,
+          };
+        });
+
+        const soma = (campo: "diarias" | "receita" | "custo" | "resultado") =>
+          Math.round(linhas.reduce((t, l) => t + l[campo], 0) * 100) / 100;
+
+        const diariasAno = soma("diarias");
+        const baseAno = meses.reduce((t, mes) => t + diasUteisDoMes(mes), 0);
+        const custoAno = soma("custo");
+
+        return {
+          machineId: m.id,
+          nome: [m.name, [m.brand, m.model].map((x) => x?.trim()).filter(Boolean).join(" ")]
+            .filter(Boolean)
+            .join(" · "),
+          meses: linhas,
+          totais: {
+            diarias: diariasAno,
+            receita: soma("receita"),
+            custo: custoAno,
+            resultado: soma("resultado"),
+            /** Quanto custou cada diária trabalhada — eficiência, não lucro. */
+            custoPorDiaria: diariasAno > 0 ? Math.round((custoAno / diariasAno) * 100) / 100 : null,
+            ocupacaoMedia: Math.round((diariasAno / (baseAno || 1)) * 1000) / 10,
+            diasUteisDoAno: baseAno,
+          },
+          /** Locações do ano sem diária preenchida — a receita está incompleta. */
+          locacoesSemPreco: m.rentals.filter((r) => r.dailyRate == null).length,
+          totalLocacoes: m.rentals.length,
+        };
+      });
     }),
 });

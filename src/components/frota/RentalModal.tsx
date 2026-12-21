@@ -12,6 +12,7 @@ type RentalData = {
   title: string;
   operador: string | null;
   location: string | null;
+  dailyRate?: number | string | null;
   startDate: string | Date;
   endDate: string | Date;
   notes: string | null;
@@ -46,6 +47,7 @@ export function RentalModal({
     title: rental?.title ?? "",
     operador: rental?.operador ?? "",
     location: rental?.location ?? "",
+    dailyRate: rental?.dailyRate != null ? String(rental.dailyRate) : "",
     startDate: rental ? new Date(rental.startDate).toISOString().slice(0, 10) : "",
     endDate: rental ? new Date(rental.endDate).toISOString().slice(0, 10) : "",
     notes: rental?.notes ?? "",
@@ -128,6 +130,7 @@ export function RentalModal({
       title: form.title.trim(),
       operador: form.operador.trim() || undefined,
       location: form.location.trim() || undefined,
+      dailyRate: form.dailyRate ? parseFloat(form.dailyRate.replace(/\./g, "").replace(",", ".")) : null,
       startDate: new Date(form.startDate + "T08:00:00").toISOString(),
       endDate: new Date(form.endDate + "T18:00:00").toISOString(),
       notes: form.notes || undefined,
@@ -183,9 +186,24 @@ export function RentalModal({
             <input value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className={inputCls} placeholder="Ex: Locação obra Av. Paulista" />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Localização</label>
-            <input value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} className={inputCls} placeholder="Ex: Obra Av. Paulista" />
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Localização</label>
+              <input value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} className={inputCls} placeholder="Ex: Obra Av. Paulista" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                Diária (R$)
+              </label>
+              <input
+                inputMode="decimal"
+                value={form.dailyRate}
+                onChange={(e) => setForm((f) => ({ ...f, dailyRate: e.target.value }))}
+                className={inputCls}
+                placeholder="0,00"
+              />
+              <p className="text-[10px] text-gray-400 mt-1">Base do faturamento no Desempenho.</p>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

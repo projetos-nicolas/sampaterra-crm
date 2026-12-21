@@ -8,6 +8,7 @@ import { MachineDetail } from "@/components/frota/MachineDetail";
 import { LocacaoCalendar } from "@/components/frota/LocacaoCalendar";
 import { OperadoresTab } from "@/components/frota/OperadoresTab";
 import { CustosTab } from "@/components/frota/CustosTab";
+import { DesempenhoAnual } from "@/components/frota/DesempenhoAnual";
 import { CustoModal } from "@/components/frota/CustoModal";
 import { OcupacaoModal } from "@/components/frota/OcupacaoModal";
 import {
@@ -192,10 +193,11 @@ function ManutencaoTab() {
           {machines.map((m: any) => {
             const ocupacao = porMaquina.get(m.id);
             const locacao = m.rentals?.[0] ?? null;
-            // "EH-01 · JCB 155Z" — identificação curta que o pessoal usa em campo
-            const identificacao = [m.plateOrCode, [m.brand, m.model].filter(Boolean).join(" ")]
-              .filter(Boolean)
-              .join(" · ");
+            // "EH03 · Sany 75" — o código vem de `name`, que é como a frota é
+            // chamada em campo; `plateOrCode` guarda a placa e fica na linha de baixo.
+            const modelo = [m.brand, m.model].map((x: string) => x?.trim()).filter(Boolean).join(" ");
+            const identificacao = [m.name, modelo].filter(Boolean).join(" · ");
+            const complemento = [m.plateOrCode, m.category].filter(Boolean).join(" · ");
 
             return (
               <div
@@ -230,7 +232,7 @@ function ManutencaoTab() {
                         </button>
                       )}
                     </div>
-                    <p className="text-xs text-gray-400 truncate">{m.name}</p>
+                    {complemento && <p className="text-xs text-gray-400 truncate">{complemento}</p>}
                     <span className={`inline-block mt-1.5 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${STATUS_COLOR[m.status]}`}>
                       {STATUS_LABEL[m.status] ?? m.status}
                     </span>
@@ -356,7 +358,7 @@ function ManutencaoTab() {
       {ocupacaoDe && (
         <OcupacaoModal
           machineId={ocupacaoDe.machine.id}
-          machineNome={ocupacaoDe.machine.plateOrCode || ocupacaoDe.machine.name}
+          machineNome={ocupacaoDe.machine.name}
           month={month}
           base={ocupacaoDe.ocupacao.base}
           diariasCalculadas={ocupacaoDe.ocupacao.diariasCalculadas}
@@ -374,14 +376,14 @@ function ManutencaoTab() {
 }
 
 export default function FrotaPage() {
-  const [tab, setTab] = useState<"manutencao" | "locacao" | "custos" | "operadores">("manutencao");
+  const [tab, setTab] = useState<"manutencao" | "locacao" | "custos" | "desempenho" | "operadores">("manutencao");
 
   return (
     <div>
       <div className="flex items-center justify-between gap-3 flex-wrap mb-4 sm:mb-6">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900 uppercase tracking-wide">Frota</h1>
-          <p className="text-gray-400 text-sm mt-0.5">Máquinas, manutenções, locações, custos e operadores</p>
+          <p className="text-gray-400 text-sm mt-0.5">Máquinas, manutenções, locações, custos, desempenho e operadores</p>
         </div>
       </div>
 
@@ -390,6 +392,7 @@ export default function FrotaPage() {
           { id: "manutencao", label: "Manutenção" },
           { id: "locacao", label: "Locação" },
           { id: "custos", label: "Custos" },
+          { id: "desempenho", label: "Desempenho" },
           { id: "operadores", label: "Operadores" },
         ].map((t) => (
           <button
@@ -409,6 +412,7 @@ export default function FrotaPage() {
       {tab === "manutencao" && <ManutencaoTab />}
       {tab === "locacao" && <LocacaoCalendar />}
       {tab === "custos" && <CustosTab />}
+      {tab === "desempenho" && <DesempenhoAnual />}
       {tab === "operadores" && <OperadoresTab />}
     </div>
   );
