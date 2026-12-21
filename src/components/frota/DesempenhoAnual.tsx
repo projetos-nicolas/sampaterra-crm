@@ -98,7 +98,7 @@ function DetalheMensal({ m }: { m: any }) {
   return (
     <div className="border-t border-gray-100">
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="w-full text-xs whitespace-nowrap">
           <thead>
             <tr className="text-gray-400 border-b border-gray-100 bg-gray-50/60">
               <th className="text-left font-semibold px-4 py-2">Mês</th>
@@ -198,7 +198,7 @@ function LinhaMaquina({ m, aberta, onToggle, fixa }: { m: any; aberta: boolean; 
           {m.totais.ocupacaoMedia.toLocaleString("pt-BR")}%
         </span>
 
-        <div className="hidden sm:grid grid-cols-3 gap-4 text-right shrink-0 w-[340px]">
+        <div className="hidden sm:grid grid-cols-3 gap-4 text-right shrink-0 w-[380px] whitespace-nowrap">
           <div>
             <div className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Receita</div>
             <div className="text-xs font-semibold text-gray-800 tabular-nums">{brl(m.totais.receita)}</div>
@@ -214,7 +214,7 @@ function LinhaMaquina({ m, aberta, onToggle, fixa }: { m: any; aberta: boolean; 
         </div>
 
         {/* Celular: só o resultado */}
-        <div className={`sm:hidden text-sm font-extrabold tabular-nums shrink-0 ${corDoResultado(m.totais.resultado)}`}>
+        <div className={`sm:hidden text-sm font-extrabold tabular-nums shrink-0 whitespace-nowrap ${corDoResultado(m.totais.resultado)}`}>
           {brl(m.totais.resultado)}
         </div>
 
