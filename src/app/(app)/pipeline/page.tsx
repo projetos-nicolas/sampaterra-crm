@@ -236,7 +236,7 @@ function LeadModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h2 className="font-bold text-gray-900 text-lg">{mode === "create" ? "Novo Lead" : "Editar Lead"}</h2>
+          <h2 className="font-bold text-gray-900 text-lg">{mode === "create" ? "Novo Cliente" : "Editar Cliente"}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">×</button>
         </div>
         <form onSubmit={handleSubmit} className="px-6 py-4 space-y-4">
@@ -413,7 +413,7 @@ export default function PipelinePage() {
           </p>
         </div>
         <button onClick={() => setShowModal(true)} className="px-4 py-2 bg-[#F5A623] hover:bg-[#F7BB52] text-white text-sm font-semibold rounded-lg transition whitespace-nowrap">
-          + Novo Lead
+          + Novo Cliente
         </button>
       </div>
 

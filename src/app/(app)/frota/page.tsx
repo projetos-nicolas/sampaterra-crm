@@ -10,6 +10,7 @@ import { LocacaoCalendar } from "@/components/frota/LocacaoCalendar";
 import { OperadoresTab } from "@/components/frota/OperadoresTab";
 import { CustosTab } from "@/components/frota/CustosTab";
 import { DesempenhoAnual } from "@/components/frota/DesempenhoAnual";
+import { ResumoFrota } from "@/components/frota/ResumoFrota";
 import { CustoModal } from "@/components/frota/CustoModal";
 import { OcupacaoModal } from "@/components/frota/OcupacaoModal";
 import {
@@ -381,14 +382,14 @@ function ManutencaoTab({ abrirMaquina }: { abrirMaquina?: string | null }) {
 }
 
 export default function FrotaPage() {
-  const [tab, setTab] = useState<"manutencao" | "locacao" | "custos" | "desempenho" | "operadores">("manutencao");
+  const [tab, setTab] = useState<"resumo" | "maquinas" | "locacao" | "custos" | "desempenho" | "operadores">("resumo");
   // A troca de aba monta uma tela inteira (cards, calendário, tabelas). Fora de
   // uma transição o React fazia isso tudo antes de pintar o clique, e o
   // navegador mediu 845 ms de tela travada. Na transição o destaque da aba
   // aparece na hora e o conteúdo vem em seguida.
   const [trocando, startTransition] = useTransition();
 
-  // ?maquina=<id> (busca geral, anotação): vai para a aba Manutenção e abre a
+  // ?maquina=<id> (busca geral, anotação, Resumo): vai para a aba Máquinas e abre a
   // máquina. Lido a cada mudança do endereço, porque buscar outra máquina com
   // a Frota já aberta não recarrega a página.
   const maquinaDaUrl = useSearchParams().get("maquina");
@@ -396,7 +397,7 @@ export default function FrotaPage() {
   const [abrirMaquina, setAbrirMaquina] = useState<string | null>(null);
   useEffect(() => {
     if (!maquinaDaUrl) return;
-    setTab("manutencao");
+    setTab("maquinas");
     setAbrirMaquina(maquinaDaUrl);
     roteador.replace("/frota");
   }, [maquinaDaUrl, roteador]);
@@ -412,7 +413,8 @@ export default function FrotaPage() {
 
       <div className="flex gap-1 mb-6 border-b border-gray-200 overflow-x-auto">
         {[
-          { id: "manutencao", label: "Manutenção" },
+          { id: "resumo", label: "Resumo" },
+          { id: "maquinas", label: "Máquinas" },
           { id: "locacao", label: "Locação" },
           { id: "custos", label: "Custos" },
           { id: "desempenho", label: "Desempenho" },
@@ -420,7 +422,7 @@ export default function FrotaPage() {
         ].map((t) => (
           <button
             key={t.id}
-            onClick={() => startTransition(() => setTab(t.id as any))}
+            onClick={() => { setAbrirMaquina(null); startTransition(() => setTab(t.id as any)); }}
             className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition whitespace-nowrap ${
               tab === t.id
                 ? "border-[#1A1A1A] text-[#1A1A1A]"
@@ -433,7 +435,8 @@ export default function FrotaPage() {
       </div>
 
       <div className={trocando ? "opacity-60 transition-opacity" : "transition-opacity"}>
-      {tab === "manutencao" && <ManutencaoTab abrirMaquina={abrirMaquina} />}
+      {tab === "resumo" && <ResumoFrota onNovaLocacao={() => startTransition(() => setTab("locacao"))} />}
+      {tab === "maquinas" && <ManutencaoTab abrirMaquina={abrirMaquina} />}
       {tab === "locacao" && <LocacaoCalendar />}
       {tab === "custos" && <CustosTab />}
       {tab === "desempenho" && <DesempenhoAnual />}

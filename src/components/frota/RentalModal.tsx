@@ -4,6 +4,7 @@ import { useState } from "react";
 import { trpc } from "@/trpc/client";
 import { RentalOperators, type RentalOperatorRow } from "./RentalOperators";
 import { mensagemErro } from "@/lib/erros";
+import { getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
 
 type RentalData = {
   id: string;
@@ -69,6 +70,7 @@ export function RentalModal({
   const { data: operadores } = trpc.operadores.list.useQuery({ includeInactive: false });
 
   // Checagem de disponibilidade em tempo real, enquanto as datas são preenchidas
+  const maquinaSel = machines?.find((m: any) => m.id === form.machineId) as any;
   const podeChecar = !!form.machineId && !!form.startDate && !!form.endDate;
   const { data: disponibilidade } = trpc.frota.checkAvailability.useQuery(
     {
@@ -159,6 +161,27 @@ export function RentalModal({
           <h2 className="font-bold text-gray-900 text-lg">{isEdit ? "Editar Locação" : "Nova Locação"}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
         </div>
+
+        {/* Foto da máquina escolhida: confirma de relance que é a máquina certa */}
+        {maquinaSel && (
+          <div className="relative -mx-6 -mt-1 mb-4 h-44 bg-gray-100 overflow-hidden flex items-center justify-center">
+            {maquinaSel.photoPath ? (
+              <img src={getPublicUrl(STORAGE_BUCKETS.FROTA, maquinaSel.photoPath)} alt={maquinaSel.name} className="absolute inset-0 w-full h-full object-cover" />
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="#a8a29e" strokeWidth="1.2" className="w-16 h-16">
+                <rect x="1" y="7" width="13" height="9" rx="1" /><path d="M14 10h4l3 3v3h-7z" />
+              </svg>
+            )}
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-5 pt-8 pb-3">
+              <p className="text-white font-extrabold text-lg leading-tight">{maquinaSel.name}</p>
+              <p className="text-white/75 text-xs">
+                {[maquinaSel.brand, maquinaSel.model].filter(Boolean).join(" ") || maquinaSel.category || ""}
+                {maquinaSel.currentLocation ? ` · 📍 ${maquinaSel.currentLocation}` : ""}
+              </p>
+            </div>
+            <span className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#F5A623]" />
+          </div>
+        )}
 
         <div className="space-y-3">
           <div>

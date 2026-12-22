@@ -16,6 +16,7 @@ import {
   mesesDoAno,
   receitaDoMes,
   receitaAjustada,
+  mesAtual,
 } from "../utils/ocupacao";
 
 // ── schemas ───────────────────────────────────────────────────────────────────
@@ -865,4 +866,195 @@ export const frotaRouter = createTRPCRouter({
         };
       });
     }),
+
+  // ── RESUMO E LINHA DO TEMPO ───────────────────────────────────────────────
+
+  /**
+   * Manutenções que tiram a máquina de operação dentro de um período — as
+   * faixas listradas da linha do tempo de Locação.
+   */
+  manutencoesNoPeriodo: protectedProcedure
+    .input(z.object({ from: z.string().datetime(), to: z.string().datetime() }))
+    .query(async ({ ctx, input }) => {
+      const de = new Date(input.from);
+      const ate = new Date(input.to);
+      return ctx.prisma.machineMaintenance.findMany({
+        where: {
+          immobilizes: true,
+          date: { lte: ate },
+          OR: [{ endDate: null }, { endDate: { gte: de } }],
+        },
+        select: { id: true, machineId: true, date: true, endDate: true, description: true, category: true },
+        orderBy: { date: "asc" },
+      });
+    }),
+
+  /**
+   * Resumo da frota: o que está acontecendo agora e o que pede atenção.
+   *
+   * Tudo calculado a partir de locações, manutenções e preventivas já
+   * registradas — nada aqui precisa ser preenchido à parte.
+   */
+  resumo: protectedProcedure.query(async ({ ctx }) => {
+    const agora = new Date();
+    const DIA = 86_400_000;
+    const emDias = (d: Date) => Math.ceil((d.getTime() - agora.getTime()) / DIA);
+    const mes = mesAtual(agora);
+    const { inicio: inicioMes, fim: fimMes } = limitesDoMes(mes);
+    const inicioAno = new Date(Date.UTC(agora.getFullYear(), 0, 1));
+    const fimAno = new Date(Date.UTC(agora.getFullYear(), 11, 31, 23, 59, 59));
+
+    const [maquinas, custosAno, preventivas, correcoesMes] = await Promise.all([
+      ctx.prisma.machine.findMany({
+        select: {
+          id: true, name: true, brand: true, model: true, category: true, photoPath: true,
+          currentLocation: true, active: true, hourMeter: true,
+          rentals: {
+            select: {
+              id: true, title: true, location: true, startDate: true, endDate: true, dailyRate: true,
+              client: { select: { name: true, company: true } },
+            },
+            orderBy: { startDate: "asc" },
+          },
+          maintenances: {
+            where: { immobilizes: true, OR: [{ endDate: null }, { endDate: { gte: new Date(agora.getTime() - 30 * DIA) } }] },
+            select: { id: true, description: true, date: true, endDate: true },
+            orderBy: { date: "desc" },
+          },
+        },
+        orderBy: { name: "asc" },
+      }),
+      ctx.prisma.machineMaintenance.groupBy({
+        by: ["category"],
+        where: { date: { gte: inicioAno, lte: fimAno }, cost: { gt: 0 } },
+        _sum: { cost: true },
+      }),
+      ctx.prisma.machinePreventiveMaintenance.findMany({
+        where: { done: false },
+        select: { id: true, machineId: true, title: true, dueDate: true, dueHourMeter: true },
+      }),
+      ctx.prisma.machineOccupancy.findMany({ where: { month: mes } }),
+    ]);
+
+    const rotulo = (m: { name: string; brand: string | null; model: string | null }) =>
+      [m.name, [m.brand, m.model].map((x) => x?.trim()).filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+    const cliente = (c: { name: string; company: string | null } | null) => (c ? c.company || c.name : null);
+    const base = (m: (typeof maquinas)[number]) => ({
+      id: m.id, nome: rotulo(m), codigo: m.name, categoria: m.category, photoPath: m.photoPath,
+    });
+
+    const trabalhando: any[] = [];
+    const disponiveis: any[] = [];
+    const alertas: { nivel: "urgente" | "aviso" | "info"; texto: string; machineId?: string }[] = [];
+    let locadas = 0, manutencao = 0, inativas = 0;
+
+    for (const m of maquinas) {
+      if (!m.active) { inativas++; continue; }
+
+      const loc = m.rentals.find((r) => r.startDate <= agora && r.endDate >= agora);
+      const man = m.maintenances.find((mt) => mt.date <= agora && (mt.endDate == null || mt.endDate >= agora));
+      const proxima = m.rentals.find((r) => r.startDate > agora) ?? null;
+      const ultimaFim = m.rentals.filter((r) => r.endDate < agora).map((r) => r.endDate).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+
+      if (man) {
+        manutencao++;
+        trabalhando.push({
+          maquina: base(m), tipo: "manutencao", titulo: man.description, local: "Oficina",
+          cliente: null, inicio: man.date, fim: man.endDate,
+          proxima: proxima ? { titulo: proxima.title, inicio: proxima.startDate } : null,
+        });
+        if (man.endDate) {
+          const n = emDias(man.endDate);
+          if (n <= 7) alertas.push({ nivel: "info", machineId: m.id,
+            texto: `${m.name} volta da manutenção ${n <= 0 ? "hoje" : `em ${n} dia(s)`} (${man.endDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}).` });
+        } else {
+          alertas.push({ nivel: "aviso", machineId: m.id, texto: `${m.name} está em manutenção sem previsão de término.` });
+        }
+      } else if (loc) {
+        locadas++;
+        trabalhando.push({
+          maquina: base(m), tipo: "locacao", titulo: loc.title, local: loc.location, cliente: cliente(loc.client),
+          inicio: loc.startDate, fim: loc.endDate,
+          proxima: proxima ? { titulo: proxima.title, inicio: proxima.startDate } : null,
+        });
+        const n = emDias(loc.endDate);
+        if (n <= 10) alertas.push({ nivel: proxima ? "info" : "aviso", machineId: m.id,
+          texto: `${m.name} termina a locação em ${loc.title} ${n <= 0 ? "hoje" : `em ${n} dia(s)`}` +
+            (proxima ? ` — próxima: ${proxima.title}.` : " — ainda sem próximo cliente.") });
+      } else {
+        disponiveis.push({
+          maquina: base(m), ondeEsta: m.currentLocation, ultimaLocacao: ultimaFim,
+          proxima: proxima ? { titulo: proxima.title, inicio: proxima.startDate } : null,
+        });
+      }
+    }
+
+    // Preventivas: vencidas por data ou por horímetro, e as que vencem em 7 dias
+    const porId = new Map(maquinas.map((m) => [m.id, m]));
+    for (const p of preventivas) {
+      const m = porId.get(p.machineId);
+      if (!m || !m.active) continue;
+      const porHora = p.dueHourMeter != null && m.hourMeter != null && m.hourMeter >= p.dueHourMeter;
+      if (p.dueDate && p.dueDate < agora) {
+        alertas.push({ nivel: "urgente", machineId: m.id, texto: `Preventiva vencida na ${m.name}: ${p.title}.` });
+      } else if (porHora) {
+        alertas.push({ nivel: "urgente", machineId: m.id, texto: `Preventiva por horímetro na ${m.name}: ${p.title} (${m.hourMeter} h).` });
+      } else if (p.dueDate && emDias(p.dueDate) <= 7) {
+        alertas.push({ nivel: "aviso", machineId: m.id,
+          texto: `Preventiva da ${m.name} vence em ${emDias(p.dueDate)} dia(s): ${p.title}.` });
+      }
+    }
+
+    const semPreco = maquinas.reduce(
+      (t, m) => t + m.rentals.filter((r) => r.dailyRate == null && r.endDate >= inicioAno && r.startDate <= fimAno).length, 0);
+    if (semPreco > 0) alertas.push({ nivel: "aviso",
+      texto: `${semPreco} locação(ões) de ${agora.getFullYear()} sem valor da diária — a receita do Desempenho fica incompleta.` });
+
+    const paradas = disponiveis.filter((d) => !d.ultimaLocacao || emDias(d.ultimaLocacao) < -30).length;
+    if (paradas > 0) alertas.push({ nivel: "info",
+      texto: `${paradas} máquina(s) sem locação há mais de 30 dias.` });
+
+    const ordemNivel = { urgente: 0, aviso: 1, info: 2 } as const;
+    alertas.sort((a, b) => ordemNivel[a.nivel] - ordemNivel[b.nivel]);
+
+    // O mês corrente em números (mesma regra do Desempenho)
+    const correcao = new Map(correcoesMes.map((c) => [c.machineId, c]));
+    const baseMes = diasUteisDoMes(mes);
+    let diarias = 0, receita = 0;
+    for (const m of maquinas.filter((x) => x.active)) {
+      const doMes = m.rentals.filter((r) => r.startDate <= fimMes && r.endDate >= inicioMes);
+      const calc = diariasDeLocacoes(doMes, mes);
+      const bruta = receitaDoMes(doMes.map((r) => ({ startDate: r.startDate, endDate: r.endDate,
+        dailyRate: r.dailyRate == null ? null : Number(r.dailyRate) })), mes).receita;
+      const c = correcao.get(m.id);
+      const real = c ? Number(c.diarias) + Number(c.horas) / 8 : calc;
+      diarias += real;
+      receita += c ? receitaAjustada(bruta, calc, real) : bruta;
+    }
+    const ativas = maquinas.filter((m) => m.active).length;
+    const custoMes = await ctx.prisma.machineMaintenance.aggregate({
+      where: { date: { gte: inicioMes, lte: fimMes }, cost: { gt: 0 } },
+      _sum: { cost: true },
+    });
+
+    const custosPorCategoria = custosAno
+      .map((c) => ({ category: c.category, total: Number(c._sum.cost ?? 0) }))
+      .sort((a, b) => b.total - a.total);
+
+    return {
+      contagem: { locadas, disponiveis: disponiveis.length, manutencao, inativas, total: maquinas.length },
+      trabalhando: trabalhando.sort((a, b) => (a.fim ? new Date(a.fim).getTime() : Infinity) - (b.fim ? new Date(b.fim).getTime() : Infinity)),
+      disponiveis,
+      alertas,
+      mes: {
+        month: mes,
+        diarias: Math.round(diarias * 100) / 100,
+        base: baseMes * (ativas || 1),
+        ocupacao: Math.round((diarias / ((baseMes * ativas) || 1)) * 1000) / 10,
+        receita: Math.round(receita * 100) / 100,
+        custo: Number(custoMes._sum.cost ?? 0),
+      },
+      custosPorCategoria,
+    };
+  }),
 });

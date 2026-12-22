@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { trpc } from "@/trpc/client";
+import { useRouter } from "next/navigation";
 import { RentalModal } from "./RentalModal";
+import { LinhaDoTempo } from "./LinhaDoTempo";
+import { getPublicUrl, STORAGE_BUCKETS } from "@/lib/supabase";
+
+type Vista = "linha" | "calendario";
 
 // Paleta da Sampa Terra (preto + amarelo) + complementares.
 // Antes eram o verde-petróleo e o laranja da Obraria, herdados do outro CRM.
@@ -29,6 +34,20 @@ function endOfMonth(d: Date)   { return new Date(d.getFullYear(), d.getMonth() +
 export function LocacaoCalendar() {
   const [cursor, setCursor] = useState(() => startOfMonth(new Date()));
   const [modal, setModal] = useState<{ open: boolean; rental?: any }>({ open: false });
+  const [vista, setVista] = useState<Vista>("linha");
+  // Lembra a vista escolhida (lido depois de montar para não divergir do SSR)
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("frota.vistaLocacao");
+      if (v === "calendario" || v === "linha") setVista(v);
+    } catch {}
+  }, []);
+  const [soMov, setSoMov] = useState(false);
+  const router = useRouter();
+  const trocarVista = (v: Vista) => {
+    setVista(v);
+    try { localStorage.setItem("frota.vistaLocacao", v); } catch {}
+  };
 
   const from = startOfMonth(cursor);
   const to   = endOfMonth(cursor);
@@ -38,6 +57,15 @@ export function LocacaoCalendar() {
     to:   to.toISOString(),
   });
   const { data: machines } = trpc.frota.listMachines.useQuery({ includeInactive: true });
+  const { data: manutencoes } = trpc.frota.manutencoesNoPeriodo.useQuery({
+    from: from.toISOString(),
+    to:   new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59).toISOString(),
+  });
+  const maquinaPorId = useMemo(() => {
+    const map: Record<string, any> = {};
+    (machines ?? []).forEach((m: any) => { map[m.id] = m; });
+    return map;
+  }, [machines]);
 
   // Monta mapa machineId → índice de cor estável
   const machineColorMap = useMemo(() => {
@@ -100,13 +128,56 @@ export function LocacaoCalendar() {
             className="text-xs font-semibold text-gray-400 hover:text-[#1A1A1A] ml-1 transition"
           >Hoje</button>
         </div>
-        <button
-          onClick={() => setModal({ open: true })}
-          className="flex items-center gap-1.5 px-4 py-2 bg-[#F5A623] text-white text-sm font-bold rounded-lg hover:bg-[#F7BB52] transition"
-        >
-          + Nova Locação
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-bold">
+            {([["linha", "Linha do tempo"], ["calendario", "Calendário"]] as const).map(([v, r]) => (
+              <button
+                key={v}
+                onClick={() => trocarVista(v)}
+                className={`px-3 py-1.5 rounded-md transition ${vista === v ? "bg-[#1A1A1A] text-white" : "text-gray-500 hover:text-gray-900"}`}
+              >{r}</button>
+            ))}
+          </div>
+          {vista === "linha" && (
+            <div className="flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-bold">
+              {([[false, "Todas"], [true, "Só com locação"]] as const).map(([v, r]) => (
+                <button
+                  key={String(v)}
+                  onClick={() => setSoMov(v)}
+                  className={`px-3 py-1.5 rounded-md transition ${soMov === v ? "bg-gray-100 text-gray-900" : "text-gray-400 hover:text-gray-900"}`}
+                >{r}</button>
+              ))}
+            </div>
+          )}
+          <button
+            onClick={() => setModal({ open: true })}
+            className="flex items-center gap-1.5 px-4 py-2 bg-[#F5A623] text-white text-sm font-bold rounded-lg hover:bg-[#F7BB52] transition"
+          >
+            + Nova Locação
+          </button>
+        </div>
       </div>
+
+      {vista === "linha" ? (
+        <>
+          <LinhaDoTempo
+            inicioMes={from}
+            rentals={rentals ?? []}
+            machines={machines ?? []}
+            manutencoes={manutencoes ?? []}
+            soComMovimento={soMov}
+            onLocacao={(r) => setModal({ open: true, rental: r })}
+            onMaquina={(id) => router.push(`/frota?maquina=${id}`)}
+          />
+          <div className="flex flex-wrap items-center gap-4 mt-3 text-[11px] text-gray-500">
+            <span className="flex items-center gap-1.5"><span className="w-5 h-2.5 rounded-sm bg-[#1A1A1A] border-l-[3px] border-[#F5A623]" /> Locação</span>
+            <span className="flex items-center gap-1.5"><span className="w-5 h-2.5 rounded-sm" style={{ backgroundImage: "repeating-linear-gradient(135deg,#f59e0b 0 4px,#fbbf24 4px 8px)" }} /> Manutenção (parada)</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-2.5 rounded-sm bg-[#F5A623]/30" /> Hoje</span>
+            <span>◀ ▶ continua em outro mês · clique na barra para abrir</span>
+          </div>
+        </>
+      ) : (
+      <>
 
       {/* ── Legenda de máquinas ── */}
       {machinesThisMonth.length > 0 && (
@@ -189,6 +260,9 @@ export function LocacaoCalendar() {
         </div>
       </div>
 
+      </>
+      )}
+
       {/* ── Lista do mês ── */}
       <div className="mt-6">
         <h3 className="font-bold text-[#1A1A1A] text-sm uppercase tracking-wider mb-3">
@@ -208,7 +282,14 @@ export function LocacaoCalendar() {
                   onClick={() => setModal({ open: true, rental: r })}
                   className="flex items-center gap-3 border border-gray-200 rounded-xl p-3 hover:border-[#1A1A1A]/30 hover:shadow-sm cursor-pointer transition bg-white"
                 >
-                  <span className={`w-3 h-3 rounded-full flex-shrink-0 ${p.dot}`} />
+                  <span className="w-12 h-12 rounded-lg bg-gray-100 overflow-hidden flex-shrink-0 flex items-center justify-center relative">
+                    {maquinaPorId[r.machineId]?.photoPath ? (
+                      <img src={getPublicUrl(STORAGE_BUCKETS.FROTA, maquinaPorId[r.machineId].photoPath)} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-[11px] font-extrabold text-gray-500">{r.machine?.name}</span>
+                    )}
+                    <span className={`absolute bottom-0 left-0 right-0 h-1 ${p.dot}`} />
+                  </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
                       <p className="text-sm font-bold text-gray-900 truncate">{r.title}</p>
