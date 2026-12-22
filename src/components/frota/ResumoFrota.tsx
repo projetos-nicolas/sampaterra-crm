@@ -195,7 +195,7 @@ export function ResumoFrota({ onNovaLocacao }: { onNovaLocacao?: () => void }) {
 
           {/* Mês em números */}
           <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide text-gray-900 mb-3 capitalize">{mesPorExtenso(mes.month)}</h2>
+            <h2 className="text-sm font-extrabold uppercase tracking-wide text-gray-900 mb-3">{mesPorExtenso(mes.month)}</h2>
             <div className="grid grid-cols-2 gap-2.5">
               {[
                 ["Diárias", mes.diarias.toLocaleString("pt-BR")],
@@ -217,11 +217,11 @@ export function ResumoFrota({ onNovaLocacao }: { onNovaLocacao?: () => void }) {
               <div className="space-y-2">
                 {custosPorCategoria.map((c: any) => (
                   <div key={c.category} className="flex items-center gap-2 text-[11.5px]">
-                    <span className="w-24 shrink-0 text-gray-600 truncate">{CATEGORIA_LABEL[c.category as MaintenanceCategory]}</span>
-                    <span className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
+                    <span className="w-20 shrink-0 text-gray-600 truncate">{CATEGORIA_LABEL[c.category as MaintenanceCategory]}</span>
+                    <span className="flex-1 min-w-[40px] h-2 rounded-full bg-gray-100 overflow-hidden">
                       <span className="block h-full rounded-full bg-[#1A1A1A]" style={{ width: `${(c.total / maiorCusto) * 100}%` }} />
                     </span>
-                    <span className="w-20 text-right font-bold text-gray-800 tabular-nums whitespace-nowrap">{brl(c.total)}</span>
+                    <span className="shrink-0 text-right font-bold text-gray-800 tabular-nums whitespace-nowrap">{brl(c.total)}</span>
                   </div>
                 ))}
               </div>
